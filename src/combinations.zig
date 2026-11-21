@@ -1,4 +1,4 @@
-/// `K` is the number of items to choose from `N`. `K` must be smaller than `N`.
+/// choose K items from N with K <= N.
 pub fn CombinationIterator(N: comptime_int, K: comptime_int) type {
     return struct {
         current: I,
@@ -30,6 +30,7 @@ pub fn CombinationIterator(N: comptime_int, K: comptime_int) type {
             return res;
         }
 
+        // smith must be a `*std.testing.Smith` or `std.Random`
         pub fn randomHand(smith: anytype, buf: *[K]u8) void {
             var used: u64 = 0;
             var out: usize = 0;
@@ -41,7 +42,7 @@ pub fn CombinationIterator(N: comptime_int, K: comptime_int) type {
                 const t = (switch (Smith) {
                     *testing.Smith => testing.Smith.valueRangeLessThan,
                     std.Random => std.Random.intRangeLessThan,
-                    else => unreachable,
+                    else => unreachable, // expected *testing.Smith or std.Random
                 })(smith, u8, 0, @intCast(j + 1));
 
                 // If t was already selected, take j instead.

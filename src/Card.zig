@@ -6,7 +6,7 @@ pub fn suitName(c: u8, case: enum { upper, lower }) u8 {
 
 pub fn rankName(R: comptime_int, c: u8, case: enum { upper, lower }) u8 {
     const r = c >> 2;
-
+    if (R == 9) assert(r < R);
     return (switch (R) {
         13 => ([_][]const u8{ "23456789tjqka", "23456789TJQKA" })[@intFromBool(case == .upper)][r],
         9 => ([_][]const u8{ "6789tjqka", "6789TJKQA" })[@intFromBool(case == .upper)][r],
@@ -89,7 +89,6 @@ pub fn nameSuit(c: u8) u2 {
 }
 
 pub fn fromName(comptime R: comptime_int, name: *const [2]u8) u8 {
-    assert(name.len == 2);
     assert(R != 9 or name[0] >= '6');
     const rank = nameRank(name[0]) - if (R == 9) 4 else 0;
     return rank << 2 | nameSuit(name[1]);
