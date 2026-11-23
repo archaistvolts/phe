@@ -1,10 +1,10 @@
 .{
-    .name = .poker_evaluator,
+    .name = .poker_eval,
     .version = "0.1.0",
     .dependencies = .{
         .PokerHandEvaluator = .{
-            .url = "git+https://github.com/HenryRLee/PokerHandEvaluator?ref=v0.5.2#0d16808709bd6e3202712d9593de89cd62e15a2a",
-            .hash = "N-V-__8AAHi4TQ4nfTVCIg1xDu719gzZGKiql3ltPcsBxiEy",
+            .url = "git+https://github.com/HenryRLee/PokerHandEvaluator#5203d0fc8f5e06533acad542871eed5a07696623",
+            .hash = "N-V-__8AAMW6xiBYRJAuinUqgg37jRolZcO1ludV3GvaKqBP",
         },
         .phe_zig = .{
             .url = "git+https://github.com/archaistvolts/phe#c4a8324d6338381a70f76514ff16fedad89cd0ab",
@@ -12,5 +12,5 @@
         },
     },
     .paths = .{""},
-    .fingerprint = 0x2f5e26271532e24d,
+    .fingerprint = 0x5ad9eca2bf9b4d69,
 }

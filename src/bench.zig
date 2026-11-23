@@ -14,6 +14,8 @@ fn bench(comptime V: ev.Variant, random: std.Random, evfn: anytype) void {
             => evfn(N, R, cards),
             @TypeOf(ev.evaluateCards),
             => evfn(V, cards),
+            @TypeOf(phe_z.evaluateCardsRazz),
+            => evfn(&cards),
             else => unreachable,
         });
     }
@@ -22,15 +24,20 @@ fn bench(comptime V: ev.Variant, random: std.Random, evfn: anytype) void {
 pub fn main(init: std.process.Init) !void {
     // var args = try init.minimal.args.iterateAllocator(init.gpa);
     // _ = args.next();
-    // const raw_cards = try init.gpa.alloc(u8, 1024 * 1024 * 10);
 
     var prng = std.Random.DefaultPrng.init(0);
     const random = prng.random();
     const tstart: std.Io.Timestamp = if (options.verbose) .now(init.io, .cpu_process) else undefined;
     const V = @field(ev.Variant, @tagName(options.benchV));
     switch (options.bench_target) {
-        .phe_c => bench(V, random, phe_c.evaluateNCards),
-        .phe_z => bench(V, random, phe_z.evaluateCards),
+        .phe_c => {
+            if (V.isKind(.low)) @panic("phe_c doesn't support low eval");
+            bench(V, random, phe_c.evaluateNCards);
+        },
+        .phe_z => if (V.isKind(.low))
+            bench(V, random, phe_z.evaluateCardsRazz)
+        else
+            bench(V, random, phe_z.evaluateCards),
         .ev_z => bench(V, random, ev.evaluateCards),
     }
 

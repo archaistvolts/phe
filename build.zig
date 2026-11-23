@@ -1,4 +1,13 @@
 const std = @import("std");
+const ev = @import("src/evaluator.zig");
+const BenchTarget = enum {
+    /// HenryRLee/PokerHandEvaluator
+    phe_c,
+    /// archaistvolts/phe original
+    phe_z,
+    /// archaistvolts/phe new
+    ev_z,
+};
 
 pub fn build(b: *std.Build) !void {
     const target = b.standardTargetOptions(.{});
@@ -6,11 +15,9 @@ pub fn build(b: *std.Build) !void {
     const options = b.addOptions();
     const options_mod = options.createModule();
     options.addOption(bool, "trace", b.option(bool, "trace", "show debug trace output. default false.") orelse false);
-    const BenchTarget = enum { phe_c, phe_z, ev_z };
-    const bench_target = b.option(BenchTarget, "bench-target", "which target to bench.") orelse .ev_z;
+    const bench_target = b.option(BenchTarget, "bench-target", "which target to bench.  default ev_z.") orelse .ev_z;
     options.addOption(BenchTarget, "bench_target", bench_target);
-    options.addOption(u8, "benchN", b.option(u8, "benchN", "number of cards per hand. default 7.") orelse 7);
-    options.addOption(u8, "benchR", b.option(u8, "benchR", "number of ranks per suit. default 13.") orelse 13);
+    options.addOption(ev.Variant, "benchV", b.option(ev.Variant, "benchV", "default .high7.") orelse .high7);
     options.addOption(bool, "verbose", b.option(bool, "verbose", "print bench timings to stderr. default false.") orelse false);
     options.addOption(bool, "run_slow_tests", b.option(bool, "run-slow-tests", "run slow tests. default false.") orelse false);
     const strip = b.option(bool, "strip", "strip debug symbols");
@@ -30,14 +37,17 @@ pub fn build(b: *std.Build) !void {
     });
     phe_lib.root_module.link_libc = true;
     phe_lib.root_module.addCSourceFile(.{ .file = phe_dep.path("cpp/src/evaluator5.c") });
+    phe_lib.root_module.addCSourceFile(.{ .file = phe_dep.path("cpp/src/evaluator6.c") });
     phe_lib.root_module.addCSourceFile(.{ .file = phe_dep.path("cpp/src/evaluator7.c") });
-    phe_lib.root_module.addCSourceFile(.{ .file = phe_dep.path("cpp/src/evaluator_omaha.c") });
+    phe_lib.root_module.addCSourceFile(.{ .file = phe_dep.path("cpp/src/evaluator_plo4.c") });
     phe_lib.root_module.addCSourceFile(.{ .file = phe_dep.path("cpp/src/hash.c") });
-    phe_lib.root_module.addCSourceFile(.{ .file = phe_dep.path("cpp/src/tables_omaha.c") });
+    phe_lib.root_module.addCSourceFile(.{ .file = phe_dep.path("cpp/src/tables_bitwise.c") });
     phe_lib.root_module.addCSourceFile(.{ .file = phe_dep.path("cpp/src/hashtable.c") });
-    phe_lib.root_module.addCSourceFile(.{ .file = phe_dep.path("cpp/src/hashtable5.c") });
-    phe_lib.root_module.addCSourceFile(.{ .file = phe_dep.path("cpp/src/hashtable7.c") });
     phe_lib.root_module.addCSourceFile(.{ .file = phe_dep.path("cpp/src/dptables.c") });
+    phe_lib.root_module.addCSourceFile(.{ .file = phe_dep.path("cpp/src/hashtable5.c") });
+    phe_lib.root_module.addCSourceFile(.{ .file = phe_dep.path("cpp/src/hashtable6.c") });
+    phe_lib.root_module.addCSourceFile(.{ .file = phe_dep.path("cpp/src/hashtable7.c") });
+    phe_lib.root_module.addCSourceFile(.{ .file = phe_dep.path("cpp/src/tables_plo4.c") });
     phe_lib.root_module.addIncludePath(phe_dep.path("cpp/src"));
 
     const phe_zig_dep = b.dependency("phe_zig", .{ .target = target, .optimize = optimize });
@@ -48,7 +58,7 @@ pub fn build(b: *std.Build) !void {
             .target = target,
             .optimize = optimize,
             .imports = &.{
-                .{ .name = "evaluator", .module = root_mod },
+                .{ .name = "poker_eval", .module = root_mod },
                 .{ .name = "phe", .module = phe_zig_dep.module("phe") },
                 .{ .name = "build-options", .module = options_mod },
             },
@@ -69,7 +79,8 @@ pub fn build(b: *std.Build) !void {
             .target = target,
             .optimize = optimize,
             .imports = &.{
-                .{ .name = "evaluator", .module = root_mod },
+                .{ .name = "poker_eval", .module = root_mod },
+                .{ .name = "phe", .module = phe_zig_dep.module("phe") },
                 .{ .name = "build-options", .module = options_mod },
             },
             .strip = strip,
