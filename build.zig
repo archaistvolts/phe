@@ -5,8 +5,8 @@ const BenchTarget = enum {
     phe_c,
     /// archaistvolts/phe original
     phe_z,
-    /// archaistvolts/phe new
-    ev_z,
+    /// archaistvolts/poker_eval
+    poker_eval,
 };
 
 pub fn build(b: *std.Build) !void {
@@ -15,7 +15,7 @@ pub fn build(b: *std.Build) !void {
     const options = b.addOptions();
     const options_mod = options.createModule();
     options.addOption(bool, "trace", b.option(bool, "trace", "show debug trace output. default false.") orelse false);
-    const bench_target = b.option(BenchTarget, "bench-target", "which target to bench.  default ev_z.") orelse .ev_z;
+    const bench_target = b.option(BenchTarget, "bench-target", "which target to bench.  default ev_z.") orelse .poker_eval;
     options.addOption(BenchTarget, "bench_target", bench_target);
     options.addOption(ev.Variant, "benchV", b.option(ev.Variant, "benchV", "default .high7.") orelse .high7);
     options.addOption(bool, "verbose", b.option(bool, "verbose", "print bench timings to stderr. default false.") orelse false);
@@ -54,11 +54,10 @@ pub fn build(b: *std.Build) !void {
 
     var tests = b.addTest(.{
         .root_module = b.createModule(.{
-            .root_source_file = b.path("src/evaluator_tests.zig"),
+            .root_source_file = b.path("src/evaluator.zig"),
             .target = target,
             .optimize = optimize,
             .imports = &.{
-                .{ .name = "poker_eval", .module = root_mod },
                 .{ .name = "phe", .module = phe_zig_dep.module("phe") },
                 .{ .name = "build-options", .module = options_mod },
             },
@@ -98,6 +97,19 @@ pub fn build(b: *std.Build) !void {
     check.dependOn(&exe_check.step);
     check.dependOn(&tests.step);
     check.dependOn(&bench.step);
+
+    const eval_exe = b.addExecutable(.{
+        .name = "poker-eval",
+        .root_module = b.createModule(.{
+            .root_source_file = b.path("src/main.zig"),
+            .target = target,
+            .optimize = optimize,
+            .imports = &.{.{ .name = "poker_eval", .module = root_mod }},
+        }),
+    });
+    b.installArtifact(eval_exe);
+    const run_eval = b.step("run", "Run eval");
+    run_eval.dependOn(&eval_exe.step);
 
     // const wasm_lib = b.addExecutable(.{
     //     .name = "poker-evaluator",

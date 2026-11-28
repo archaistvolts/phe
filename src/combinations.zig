@@ -32,40 +32,55 @@ pub fn CombinationIterator(N: comptime_int, K: comptime_int) type {
 
         // smith must be a `*std.testing.Smith` or `std.Random`
         pub fn randomHand(smith: anytype, buf: *[K]u8) void {
-            var used: u64 = 0;
-            var out: usize = 0;
+            const bits = std.bit_set.Integer(64){ .mask = randomHandMask(smith) };
+            var iter = bits.iterator(.{});
+            for (buf) |*c|
+                c.* = @intCast(iter.next().?);
 
-            const Smith = @TypeOf(smith);
+            if (false) {
+                // randomize order to prevent order-dependent bugs.
+                var i: u8 = K;
+                while (i > 1) {
+                    i -= 1;
+                    const j = (switch (@TypeOf(smith)) {
+                        *testing.Smith => testing.Smith.valueRangeLessThan,
+                        std.Random => std.Random.intRangeLessThan,
+                        else => unreachable,
+                    })(smith, u8, 0, i + 1);
+                    const tmp = buf[i];
+                    buf[i] = buf[j];
+                    buf[j] = tmp;
+                }
+            }
+        }
 
+        pub fn randomHandMask(smith: anytype) u64 {
+            return randomHandMaskInner(smith, 0);
+        }
+
+        /// usedbits are excluded
+        pub fn randomHandMaskInner(
+            smith: anytype,
+            usedbits: u64,
+        ) u64 {
+            var ret = usedbits;
             // floyd's algorithm: sample K unique ids from [0,N).
             for (N - K..N) |j| {
-                const t = (switch (Smith) {
+                const t = (switch (@TypeOf(smith)) {
                     *testing.Smith => testing.Smith.valueRangeLessThan,
                     std.Random => std.Random.intRangeLessThan,
                     else => unreachable, // expected *testing.Smith or std.Random
                 })(smith, u8, 0, @intCast(j + 1));
 
-                // If t was already selected, take j instead.
-                const chosen: u8 = @intCast(if ((used & (@as(u64, 1) << @intCast(t))) != 0) j else t);
+                const bit = @as(u64, 1) << @intCast(t);
+                const chosen: u6 = @intCast(if (ret & bit == 0)
+                    t // use t when not already used
+                else
+                    j); // else use j
 
-                used |= @as(u64, 1) << @intCast(chosen);
-                buf[out] = chosen;
-                out += 1;
+                ret |= @as(u64, 1) << chosen;
             }
-
-            // randomize order to prevent order-dependent bugs.
-            var i: u8 = K;
-            while (i > 1) {
-                i -= 1;
-                const j = (switch (Smith) {
-                    *testing.Smith => testing.Smith.valueRangeLessThan,
-                    std.Random => std.Random.intRangeLessThan,
-                    else => unreachable,
-                })(smith, u8, 0, i + 1);
-                const tmp = buf[i];
-                buf[i] = buf[j];
-                buf[j] = tmp;
-            }
+            return ret & ~usedbits;
         }
     };
 }

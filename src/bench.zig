@@ -2,20 +2,29 @@ const num_hands = 1_000_000;
 
 fn bench(comptime V: ev.Variant, random: std.Random, evfn: anytype) void {
     const N = comptime V.nCards();
-    const R = comptime V.nRanks();
+    const R = comptime V.kind().nRanks();
     var cards: [N]u8 = undefined;
     for (0..num_hands) |_| {
-        @import("combinations.zig").CombinationIterator(R * 4, N).randomHand(random, &cards);
+
         // std.debug.print("{f}\n", .{ev.Card.Cards.fromIds(&cards).fmtColor()});
 
         mem.doNotOptimizeAway(switch (@TypeOf(evfn)) {
             @TypeOf(phe_c.evaluateNCards),
             @TypeOf(phe_z.evaluateCards),
-            => evfn(N, R, cards),
-            @TypeOf(ev.evaluateCards),
-            => evfn(V, cards),
+            => blk: {
+                @import("combinations.zig").CombinationIterator(R * 4, N).randomHand(random, &cards);
+                break :blk evfn(N, R, cards);
+            },
             @TypeOf(phe_z.evaluateCardsRazz),
-            => evfn(&cards),
+            => blk: {
+                @import("combinations.zig").CombinationIterator(R * 4, N).randomHand(random, &cards);
+                break :blk evfn(cards);
+            },
+            @TypeOf(ev.evaluateCards),
+            => blk: {
+                const mask = @import("combinations.zig").CombinationIterator(R * 4, N).randomHandMask(random);
+                break :blk evfn(V, ev.Cards.convertPackedMask(R, mask)); // packed mask must be converted to 16 bit aligned
+            },
             else => unreachable,
         });
     }
@@ -31,21 +40,21 @@ pub fn main(init: std.process.Init) !void {
     const V = @field(ev.Variant, @tagName(options.benchV));
     switch (options.bench_target) {
         .phe_c => {
-            if (V.isKind(.low)) @panic("phe_c doesn't support low eval");
+            if (V.kind() == .low) @panic("phe_c doesn't support low eval");
             bench(V, random, phe_c.evaluateNCards);
         },
-        .phe_z => if (V.isKind(.low))
+        .phe_z => if (V.kind() == .low)
             bench(V, random, phe_z.evaluateCardsRazz)
         else
             bench(V, random, phe_z.evaluateCards),
-        .ev_z => bench(V, random, ev.evaluateCards),
+        .poker_eval => bench(V, random, ev.evaluateCards),
     }
 
     if (options.verbose) {
         const telapsed = tstart.untilNow(init.io, .cpu_process);
         std.debug.print(
-            "{} hands in {f}: {:.1}M/s\n",
-            .{ num_hands, telapsed, @as(f64, num_hands) / @as(f64, @floatFromInt(telapsed.toMicroseconds())) },
+            "{:.1}M hands/s. {t} {t} {t}. Evaluated {} hands in {f}.\n",
+            .{ @as(f64, num_hands) / @as(f64, @floatFromInt(telapsed.toMicroseconds())), V, @import("builtin").mode, options.bench_target, num_hands, telapsed },
         );
     }
 }
