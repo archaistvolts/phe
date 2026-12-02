@@ -7,6 +7,8 @@ const BenchTarget = enum {
     phe_z,
     /// archaistvolts/poker_eval
     poker_eval,
+    /// archaistvolts/poker_eval including parsing
+    poker_eval_parse,
 };
 
 pub fn build(b: *std.Build) !void {
@@ -17,9 +19,8 @@ pub fn build(b: *std.Build) !void {
     options.addOption(bool, "trace", b.option(bool, "trace", "show debug trace output. default false.") orelse false);
     const bench_target = b.option(BenchTarget, "bench-target", "which target to bench.  default ev_z.") orelse .poker_eval;
     options.addOption(BenchTarget, "bench_target", bench_target);
-    options.addOption(ev.Variant, "benchV", b.option(ev.Variant, "benchV", "default .high7.") orelse .high7);
+    options.addOption(ev.Variant, "bench_variant", b.option(ev.Variant, "bench-variant", "default high7.") orelse .high7);
     options.addOption(bool, "verbose", b.option(bool, "verbose", "print bench timings to stderr. default false.") orelse false);
-    options.addOption(bool, "run_slow_tests", b.option(bool, "run-slow-tests", "run slow tests. default false.") orelse false);
     const strip = b.option(bool, "strip", "strip debug symbols");
 
     const root_mod = b.addModule("poker_eval", .{
@@ -93,7 +94,7 @@ pub fn build(b: *std.Build) !void {
     b.installArtifact(bench);
 
     const exe_check = b.addExecutable(.{ .name = "check", .root_module = root_mod });
-    const check = b.step("check", "Check if everything compiles");
+    const check = b.step("check", "Check everything compiles");
     check.dependOn(&exe_check.step);
     check.dependOn(&tests.step);
     check.dependOn(&bench.step);

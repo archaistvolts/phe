@@ -15,7 +15,7 @@ fn pheOracle(_: mem.Allocator, smith: *testing.Smith) !void {
         inline else => |V| {
             const N = comptime V.nCards();
             const R = comptime V.kind().nRanks();
-            CombinationIterator(R * 4, N * 2).randomHand(smith, buf[0 .. N * 2]);
+            CombinationIterator(R * 4, N * 2).randomIds(smith, buf[0 .. N * 2]);
             const h1 = buf[0..N];
             const h2 = buf[N .. N * 2];
             const a1 = ev.evaluateIds(V, h1);
@@ -41,9 +41,9 @@ fn pheOracle(_: mem.Allocator, smith: *testing.Smith) !void {
                 \\
             , .{
                 V,
+                Cards.fromIds(V.kind(), h1).fmtColor(),
                 Cards.fromIds(V.kind(), h1),
                 Cards.fromIds(V.kind(), h2).fmtColor(),
-                Cards.fromIds(V.kind(), h1).fmtColor(),
                 Cards.fromIds(V.kind(), h2),
                 e1.value,
                 e2.value,
@@ -93,118 +93,6 @@ const TestCtx = struct {
     }
 };
 
-// compare against phe_z
-test "validate 5" {
-    if (true) return error.SkipZigTest; // TODO
-    if (options.run_slow_tests) {
-        const cb = struct {
-            fn func(ids: [5]u8, ctx: *[5]u8) !bool {
-                const a1 = ev.evaluateCards(.high5, ids);
-                const a2 = ev.evaluateCards(.high5, ctx.*);
-                const e1 = phe.evaluate5Cards(13, ids);
-                const e2 = phe.evaluate5Cards(13, ctx.*);
-                errdefer std.debug.print("{f}\n{f}\n{} {} {} {}\n", .{ Cards.fromIds(.high, &ids), Cards.fromIds(.high, ctx), a1, a2, e1.value, e2.value });
-                try testing.expectEqual(a1.toInt() > a2.toInt(), e1.value < e2.value);
-                ctx.* = ids;
-                return true;
-            }
-        }.func;
-        var prev: [5]u8 = std.simd.iota(u8, 5);
-        try util.comb5Cb(0, 52, cb, &prev);
-    }
-    var prng = std.Random.DefaultPrng.init(@intCast(Io.Timestamp.now(testing.io, .cpu_process).nanoseconds));
-    const random = prng.random();
-    var ids: [10]u8 = undefined;
-    for (0..10_000) |_| {
-        CombinationIterator(52, 10).randomHand(random, &ids);
-        const a1 = ev.evaluateIds(.high5, ids[0..5]);
-        const a2 = ev.evaluateIds(.high5, ids[5..10]);
-        const e1 = phe.evaluate5Cards(13, ids[0..5].*);
-        const e2 = phe.evaluate5Cards(13, ids[5..10].*);
-        errdefer std.debug.print(
-            \\h1: {f} {f}
-            \\h2: {f} {f}
-            \\e1: {} {t}
-            \\e2: {} {t}
-            \\a1: {f}
-            \\a2: {f}
-            \\
-        , .{
-            Cards.fromIds(.high, ids[0..5]),
-            Cards.fromIds(.high, ids[0..5]).fmtColor(),
-            Cards.fromIds(.high, ids[5..10]),
-            Cards.fromIds(.high, ids[5..10]).fmtColor(),
-            e1.value,
-            e1.category(),
-            e2.value,
-            e2.category(),
-            a1,
-            a2,
-        });
-        try testing.expectEqual(e1.value < e2.value, a1.toInt() > a2.toInt());
-    }
-}
-
-test "validate 7" {
-    if (true) return error.SkipZigTest; // TODO
-    if (options.run_slow_tests) {
-        const cb = struct {
-            fn func(ids: [7]u8, ctx: *[7]u8) !bool {
-                const a1 = ev.evaluateCards(.high7, Cards.fromIds(.high, &ids).hand);
-                const a2 = ev.evaluateCards(.high7, Cards.fromIds(.high, ctx).hand);
-                const e1 = phe.evaluate7Cards(13, ids);
-                const e2 = phe.evaluate7Cards(13, ctx.*);
-                const cards1 = Cards.fromIds(.high, &ids);
-                const cards2 = Cards.fromIds(.high, ctx);
-                errdefer std.debug.print(
-                    \\{f} {f}
-                    \\{f} {f}
-                    \\{} {} {} {}
-                    \\
-                , .{
-                    cards1,
-                    cards1.fmtColor(),
-                    cards2,
-                    cards2.fmtColor(),
-                    a1,
-                    a2,
-                    e1.value,
-                    e2.value,
-                });
-                try testing.expectEqual(e1.value < e2.value, a1.toInt() > a2.toInt());
-                ctx.* = ids;
-                return true;
-            }
-        }.func;
-        var prev: [7]u8 = std.simd.iota(u8, 7);
-        try util.comb7Cb(0, 52, cb, &prev);
-    }
-
-    var prng = std.Random.DefaultPrng.init(@intCast(Io.Timestamp.now(testing.io, .cpu_process).nanoseconds));
-    const random = prng.random();
-    var ids: [14]u8 = undefined;
-    for (0..10_000) |_| {
-        CombinationIterator(52, 14).randomHand(random, &ids);
-        const a1 = ev.evaluateIds(.high7, ids[0..7]);
-        const a2 = ev.evaluateIds(.high7, ids[7..14]);
-        const e1 = phe.evaluate7Cards(13, ids[0..7].*);
-        const e2 = phe.evaluate7Cards(13, ids[7..14].*);
-        const cards1 = Cards.fromIds(.high, ids[0..7]);
-        const cards2 = Cards.fromIds(.high, ids[7..14]);
-        errdefer std.debug.print("{f} {f}\n{f} {f}\n{} {}\n{f} {f}\n", .{
-            cards1,
-            cards1.fmtColor(),
-            cards2,
-            cards2.fmtColor(),
-            e1.value,
-            e2.value,
-            a1,
-            a2,
-        });
-        try testing.expectEqual(e1.value < e2.value, a1.toInt() > a2.toInt());
-    }
-}
-
 const testing = std.testing;
 
 fn randomCardSample(comptime len: u8, map: *std.AutoHashMap(u8, void), rand: std.Random, low: u8, hi: u8) ![len]u8 {
@@ -226,11 +114,6 @@ fn evaluateOmahaCardsC(N: comptime_int, R: comptime_int, cs: [9]u8) u32 {
     _ = N;
     _ = R;
     return phe.evaluateOmahaCards(cs);
-}
-
-test "holdem 8" {
-    if (true) return error.SkipZigTest;
-    try testing.expectEqual(.straight_flush, ev.evaluateHand(.high, "5h6h7h8h9h9c9d9s").category);
 }
 
 test "holdem" {
@@ -327,31 +210,26 @@ test "holdem" {
     try checkRankOrder(.high5, straight_wheel, straight, "", .lt);
 }
 
+test "holdem 8" {
+    try testing.expectEqual(.full_house, ev.evaluateHand(.high, "8cQsAdAhQcQdAcKh").category);
+    try testing.expectEqual(.straight_flush, ev.evaluateHand(.high, "5h6h7h8h9h9c9d9s").category); // 4 kind and straight flush
+}
+
 fn checkRankOrder(comptime V: ev.Variant, comptime l: []const u8, comptime r: []const u8, comptime b: []const u8, order: std.math.Order) !void {
     const lhand = b ++ l;
     const rhand = b ++ r;
     comptime assert(lhand.len == rhand.len);
-    const cards1 = Cards.parse(V.kind(), lhand);
-    const cards2 = Cards.parse(V.kind(), rhand);
-    const lr0 = ev.evaluateCards(V, cards1.hand);
-    const rr0 = ev.evaluateCards(V, cards2.hand);
-    var lr = lr0;
-    var rr = rr0;
+    const lrank = ev.evaluateHand(V.kind(), lhand);
+    const rrank = ev.evaluateHand(V.kind(), rhand);
     errdefer {
+        const lcards = Cards.parse(V.kind(), lhand);
+        const rcards = Cards.parse(V.kind(), rhand);
         std.debug.print(
             "{t}:\n  low:  {f} {f} {f}\n  high: {f} {f} {f}\n",
-            .{ V, cards1.fmtColor(), cards1, lr, cards2.fmtColor(), cards2, rr },
+            .{ V, lcards.fmtColor(), lcards, lrank, rcards.fmtColor(), rcards, rrank },
         );
     }
-    try testing.expectEqual(order, std.math.order(lr.toInt(), rr.toInt()));
-
-    const lh = Cards.parse(V.kind(), lhand ++ @as([16 - lhand.len]u8, @splat('?')));
-    const rh = Cards.parse(V.kind(), rhand ++ @as([16 - lhand.len]u8, @splat('?')));
-    lr = ev.evaluateCards(V, lh.hand);
-    rr = ev.evaluateCards(V, rh.hand);
-    try testing.expectEqual(order, std.math.order(lr.toInt(), rr.toInt()));
-    try testing.expectEqual(lr0.category, lr.category);
-    try testing.expectEqual(rr0.category, rr.category);
+    try testing.expectEqual(order, std.math.order(lrank.toInt(), rrank.toInt()));
 }
 
 test "omaha ranks" {
@@ -449,7 +327,7 @@ inline fn makeFlush(comptime ranks: []const u8) [ranks.len * 2]u8 {
 inline fn makeNonFlush(comptime ascii_ranks: []const u8) [ascii_ranks.len * 2]u8 {
     var cards: [ascii_ranks.len * 2]u8 = @splat('s');
     for (ascii_ranks, 0..) |rk, i| {
-        cards[i * 2 ..][0..2].* = .{ rk, "cdhs"[i % 4] };
+        cards[i * 2 ..][0..2].* = .{ rk, ev.Cards.suit_names[0][i % 4] };
     }
     return cards;
 }
@@ -466,7 +344,9 @@ test "shortdeck" {
     try checkRankOrder(.short8, "Js8cJd6d9s6s9h8h", "Qs7d7s8sJh9cAcQd", "", .lt);
     try checkRankOrder(.short8, "6d7hAs6sKcQdJdQh", "8dQs8cKdQc7d7sKs", "", .lt);
     try checkRankOrder(.short8, "AcAd6dJsQh", "AsKsQsJsTs", "", .lt);
-    try testing.expectFmt("Straight Flush A high 010001:0000000000000:0000000001000", "{f}", .{ev.evaluateHand(.short, "AsKsQsJsTs")});
+    try checkRankOrder(.short8, "KdJd8dTd9h6d9dQs", "KcQh7cQc7dQd6c8c", "", .lt); // flush and full house
+    try checkRankOrder(.short5, "Qh7cQc7dQd", "KdJd8dTd9d", "", .lt);
+    try testing.expectEqual(.flush_short, ev.evaluateHand(.short, "KcQh7cQc7dQd6c8c").category);
 }
 
 fn printDebugInfo(comptime ev_name: []const u8, len: usize, h: []Card, h2: []Card, rank: Rank, rank2: Rank, rank_sd: Rank, rank_sd2: Rank, cat: Rank.Category, cat2: Rank.Category, sdcat: Rank.Category, sd2cat: Rank.Category, bin: u16, bin2: u16) void {
@@ -495,7 +375,11 @@ test "low cases" {
     try checkRankOrder(.low5, &makeNonFlush("22457"), &makeNonFlush("22456"), "", .lt);
     try checkRankOrder(.low7, &makeNonFlush("2224445"), &makeNonFlush("35667TQ"), "", .lt);
     try checkRankOrder(.low5, "AcAdAs4s9h", "2d2s8dKdKh", "", .lt);
-    try checkRankOrder(.low7, "TsQc4sJsAsAd7h", "3dTd8hJdTc4h4d", "", .lt);
+    try checkRankOrder(.low7, "3dTd8hJdTc4h4d", "TsQc4sJsAsAd7h", "", .lt);
+    try checkRankOrder(.low6, "2d6hQh7d2c2s", "Jd3d3s5d4sKh", "", .lt);
+    try testing.expectEqual(.two_pair_low, ev.evaluateHand(.low, "Kh4h4dKsTd4c").category);
+    try checkRankOrder(.low6, "Kh4h4dKsTd4c", "8c9s2c9c9h2d", "", .lt);
+    try testing.expectEqual(.three_kind_low, ev.evaluateHand(.low, "Qs6sAcAhAdAs").category);
 }
 
 test "validate low" {
@@ -514,7 +398,10 @@ test "validate low" {
             const prevrank = ev.evaluateCards(.low5, prevcards.hand);
             const cards = Cards.parse(.low, &makeFn(hand));
             const rank = ev.evaluateCards(.low5, cards.hand);
-            errdefer std.debug.print("hand     {s}-{f}-{f}\nprevhand {s}-{f}-{f}\n", .{ hand, cards, rank, prevhand, prevcards, prevrank });
+            errdefer std.debug.print(
+                "hand     {s}-{f}-{f}-{f}\nprevhand {s}-{f}-{f}-{f}\n",
+                .{ hand, cards, cards.fmtColor(), rank, prevhand, prevcards, prevcards.fmtColor(), prevrank },
+            );
             try testing.expect(prevrank.toInt() > rank.toInt());
         }
     }

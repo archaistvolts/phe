@@ -31,10 +31,10 @@ pub fn CombinationIterator(N: comptime_int, K: comptime_int) type {
         }
 
         // smith must be a `*std.testing.Smith` or `std.Random`
-        pub fn randomHand(smith: anytype, buf: *[K]u8) void {
+        pub fn randomIds(smith: anytype, ids: *[K]u8) void {
             const bits = std.bit_set.Integer(64){ .mask = randomHandMask(smith) };
             var iter = bits.iterator(.{});
-            for (buf) |*c|
+            for (ids) |*c|
                 c.* = @intCast(iter.next().?);
 
             if (false) {
@@ -47,11 +47,24 @@ pub fn CombinationIterator(N: comptime_int, K: comptime_int) type {
                         std.Random => std.Random.intRangeLessThan,
                         else => unreachable,
                     })(smith, u8, 0, i + 1);
-                    const tmp = buf[i];
-                    buf[i] = buf[j];
-                    buf[j] = tmp;
+                    const tmp = ids[i];
+                    ids[i] = ids[j];
+                    ids[j] = tmp;
                 }
             }
+        }
+
+        // smith must be a `*std.testing.Smith` or `std.Random`
+        pub fn randomNames(smith: anytype, names: *[K * 2]u8, ranks: []const u8, suits: []const u8) void {
+            const bits = std.bit_set.Integer(64){ .mask = randomHandMask(smith) };
+            var iter = bits.iterator(.{});
+            const pairs = std.mem.bytesAsSlice([2]u8, names);
+            for (pairs) |*pair| {
+                const id: u8 = @intCast(iter.next().?);
+                // std.debug.print("id {} id/R {} id&0b11 {}\n", .{ id, id / R, id & 0b11 });
+                pair.* = .{ ranks[id % @divExact(N, 4)], suits[id & 0b11] };
+            }
+            // std.debug.print("mask={b} names={s}\n", .{ bits.mask, names });
         }
 
         pub fn randomHandMask(smith: anytype) u64 {

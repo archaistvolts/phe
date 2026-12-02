@@ -1,60 +1,80 @@
-const num_hands = 1_000_000;
-
-fn bench(comptime V: ev.Variant, random: std.Random, evfn: anytype) void {
-    const N = comptime V.nCards();
-    const R = comptime V.kind().nRanks();
-    var cards: [N]u8 = undefined;
-    for (0..num_hands) |_| {
-
-        // std.debug.print("{f}\n", .{ev.Card.Cards.fromIds(&cards).fmtColor()});
-
-        mem.doNotOptimizeAway(switch (@TypeOf(evfn)) {
-            @TypeOf(phe_c.evaluateNCards),
-            @TypeOf(phe_z.evaluateCards),
-            => blk: {
-                @import("combinations.zig").CombinationIterator(R * 4, N).randomHand(random, &cards);
-                break :blk evfn(N, R, cards);
-            },
-            @TypeOf(phe_z.evaluateCardsRazz),
-            => blk: {
-                @import("combinations.zig").CombinationIterator(R * 4, N).randomHand(random, &cards);
-                break :blk evfn(cards);
-            },
-            @TypeOf(ev.evaluateCards),
-            => blk: {
-                const mask = @import("combinations.zig").CombinationIterator(R * 4, N).randomHandMask(random);
-                break :blk evfn(V, ev.Cards.convertPackedMask(R, mask)); // packed mask must be converted to 16 bit aligned
-            },
-            else => unreachable,
-        });
-    }
-}
+const NHANDS_TOTAL = 1_000_000;
 
 pub fn main(init: std.process.Init) !void {
-    // var args = try init.minimal.args.iterateAllocator(init.gpa);
-    // _ = args.next();
+    const tstart: std.Io.Timestamp = if (options.verbose) .now(init.io, .cpu_process) else undefined;
+    const V = @field(ev.Variant, @tagName(options.bench_variant));
+    if (options.bench_target == .phe_c and V.kind() == .low)
+        if (V.kind() == .low) @panic("phe_c doesn't support low eval");
+
+    const C = comptime V.nCards();
+    const kind = comptime V.kind();
+    const R = comptime V.kind().nRanks();
 
     var prng = std.Random.DefaultPrng.init(0);
     const random = prng.random();
-    const tstart: std.Io.Timestamp = if (options.verbose) .now(init.io, .cpu_process) else undefined;
-    const V = @field(ev.Variant, @tagName(options.benchV));
-    switch (options.bench_target) {
-        .phe_c => {
-            if (V.kind() == .low) @panic("phe_c doesn't support low eval");
-            bench(V, random, phe_c.evaluateNCards);
-        },
-        .phe_z => if (V.kind() == .low)
-            bench(V, random, phe_z.evaluateCardsRazz)
-        else
-            bench(V, random, phe_z.evaluateCards),
-        .poker_eval => bench(V, random, ev.evaluateCards),
+    var batch: [1024 * 8]u8 = undefined;
+    const ids_batch = mem.bytesAsSlice([8]u8, &batch);
+    const names_batch = mem.bytesAsSlice([16]u8, &batch);
+    const masks_batch = mem.bytesAsSlice(u64, &batch);
+
+    for (0..NHANDS_TOTAL / batch.len) |_| {
+        switch (options.bench_target) {
+            .phe_c,
+            .phe_z,
+            => for (ids_batch) |*c| {
+                CombinationIterator(R * 4, C).randomIds(random, c[0..C]);
+            },
+            .poker_eval,
+            => for (masks_batch) |*c| {
+                c.* = ev.Cards.convertPackedMask(R, CombinationIterator(R * 4, C).randomHandMask(random));
+            },
+            .poker_eval_parse,
+            => for (names_batch) |*name| {
+                CombinationIterator(R * 4, C).randomNames(
+                    random,
+                    name[0 .. C * 2],
+                    ev.Cards.rank_names[@backingInt(kind)][1],
+                    ev.Cards.suit_names[0],
+                );
+            },
+        }
+
+        switch (options.bench_target) {
+            .phe_c => {
+                if (V.kind() == .low) @panic("phe_c doesn't support low eval");
+                for (ids_batch) |b|
+                    mem.doNotOptimizeAway(phe_c.evaluateNCards(C, R, b[0..C].*));
+            },
+            .phe_z => if (V.kind() == .low) {
+                for (ids_batch) |b|
+                    mem.doNotOptimizeAway(phe_z.evaluateCardsRazz(b[0..C]))
+                else for (ids_batch) |b|
+                    mem.doNotOptimizeAway(phe_z.evaluateCards(b[0..C].*));
+            },
+            .poker_eval => {
+                for (masks_batch) |m|
+                    mem.doNotOptimizeAway(ev.evaluateCards(V, m));
+            },
+            .poker_eval_parse => {
+                for (names_batch) |n|
+                    mem.doNotOptimizeAway(ev.evaluateHand(V.kind(), n[0..C]));
+            },
+        }
     }
 
     if (options.verbose) {
         const telapsed = tstart.untilNow(init.io, .cpu_process);
         std.debug.print(
-            "{:.1}M hands/s. {t} {t} {t}. Evaluated {} hands in {f}.\n",
-            .{ @as(f64, num_hands) / @as(f64, @floatFromInt(telapsed.toMicroseconds())), V, @import("builtin").mode, options.bench_target, num_hands, telapsed },
+            "{:.1}M hands/s. {t} {t} {t}. {s} {} hands in {f}.\n",
+            .{
+                @as(f64, NHANDS_TOTAL) / @as(f64, @floatFromInt(telapsed.toMicroseconds())),
+                V,
+                @import("builtin").mode,
+                options.bench_target,
+                if (options.bench_target == .poker_eval_parse) "Parsed and Evaluated" else "Evaluated",
+                NHANDS_TOTAL,
+                telapsed,
+            },
         );
     }
 }
@@ -84,3 +104,4 @@ const ev = @import("evaluator.zig");
 const phe_z = @import("phe");
 
 const options = @import("build-options");
+const CombinationIterator = @import("combinations.zig").CombinationIterator;

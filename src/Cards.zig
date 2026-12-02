@@ -1,25 +1,32 @@
-/// suit major, rank minor
+//! Suit major, rank minor with 16 bit aligned ranks.
+//!
+//! ```
+//!64              48              32              16               0
+//!     6    .    5    .    4    .    3    .    2    .    1    .    0
+//!  ---sssssssssssss---hhhhhhhhhhhhh---ddddddddddddd---ccccccccccccc
+//! ```
+
 hand: u64,
 kind: ev.Variant.Kind,
 
 const Cards = @This();
 
-pub fn init(kind: ev.Variant.Kind, hand: u64) Cards {
-    return .{ .hand = hand, .kind = kind };
+pub fn init(kind: ev.Variant.Kind, cards: u64) Cards {
+    return .{ .hand = cards, .kind = kind };
 }
 
 pub fn fromIds(kind: ev.Variant.Kind, ids: []const u8) Cards {
-    var hand: u64 = 0;
+    var cards: u64 = 0;
     for (ids) |id| {
-        std.debug.assert(id < kind.nRanks() * 4);
-        hand |= @as(u64, 1) << @intCast(id);
+        assert(id < kind.nRanks() * 4);
+        cards |= @as(u64, 1) << @intCast(id);
     }
-    return .{ .kind = kind, .hand = convertPackedMask(kind.nRanks(), hand) };
+    return init(kind, convertPackedMask(kind.nRanks(), cards));
 }
 
-/// hand is assumed packed
-pub fn toIds(hand: u64, ids: []u8) !void {
-    const bits = std.bit_set.Integer(64){ .mask = hand };
+/// cards are packed without padding to 16 bits.
+pub fn toIds(packed_cards: u64, ids: []u8) !void {
+    const bits = std.bit_set.Integer(64){ .mask = packed_cards };
     var iter = bits.iterator(.{});
     for (ids) |*id|
         id.* = @intCast(iter.next() orelse return error.BufferSize);
@@ -41,48 +48,65 @@ pub fn convertPackedMask(nranks: u8, packed_mask: u64) u64 {
 /// Convert text such as 'AcAs...' to a 64 bit mask which may be passed to
 /// evaluateCards.
 ///
-/// Invalid names are omitted and skipped. Valid names must start at even byte
-/// offsets.
+/// Invalid names are skipped. Valid names must start at even byte offsets.
 pub fn parse(kind: ev.Variant.Kind, text: []const u8) Cards {
-    const ranks_suits_lut: [128]u8 = comptime blk: {
-        var table: [128]u8 = @splat(255);
-        for (ev.Card.rank_names[0], 0..) |c, i|
-            table[c] = i;
-        for (ev.Card.rank_names[1], 0..) |c, i|
-            table[c] = i;
-        // suits start at 16
-        for ("cdhs", 1..) |c, i|
-            table[c] = i * 16;
-        for ("CDHS", 1..) |c, i|
-            table[c] = i * 16;
+    const LEN = 't' - '2' + 1;
+    comptime assert(LEN == 67);
+    // ranks range from 0 to 13 and suits start from 16.
+    const ranks_suits_lut: [LEN]u8 = comptime blk: {
+        var table: [LEN]u8 = @splat(255);
+        for (ev.Cards.rank_names_high[0], 0..) |c, i|
+            table[c - '2'] = i;
+        for (ev.Cards.rank_names_high[1], 0..) |c, i|
+            table[c - '2'] = i;
+        for (ev.Cards.suit_names[0], 1..) |c, i|
+            table[c - '2'] = i * 16;
+        for (ev.Cards.suit_names[1], 1..) |c, i|
+            table[c - '2'] = i * 16;
         break :blk table;
     };
-    const ranks_suits_lut_short: [128]u8 = comptime blk: {
-        var table: [128]u8 = @splat(255);
-        for (ev.Card.rank_names_short[0], 0..) |c, i|
-            table[c] = i;
-        for (ev.Card.rank_names_short[1], 0..) |c, i|
-            table[c] = i;
-        // suits start at 16
-        for ("cdhs", 1..) |c, i|
-            table[c] = i * 16;
-        for ("CDHS", 1..) |c, i|
-            table[c] = i * 16;
+    const ranks_suits_lut_short: [LEN]u8 = comptime blk: {
+        var table: [LEN]u8 = @splat(255);
+        for (ev.Cards.rank_names_short[0], 0..) |c, i|
+            table[c - '2'] = i;
+        for (ev.Cards.rank_names_short[1], 0..) |c, i|
+            table[c - '2'] = i;
+        for (ev.Cards.suit_names[0], 1..) |c, i|
+            table[c - '2'] = i * 16;
+        for (ev.Cards.suit_names[1], 1..) |c, i|
+            table[c - '2'] = i * 16;
+        break :blk table;
+    };
+    const ranks_suits_lut_low: [LEN]u8 = comptime blk: {
+        var table: [LEN]u8 = @splat(255);
+        for (ev.Cards.rank_names_low[0], 0..) |c, i|
+            table[c - '2'] = i;
+        for (ev.Cards.rank_names_low[1], 0..) |c, i|
+            table[c - '2'] = i;
+        for (ev.Cards.suit_names[0], 1..) |c, i|
+            table[c - '2'] = i * 16;
+        for (ev.Cards.suit_names[1], 1..) |c, i|
+            table[c - '2'] = i * 16;
         break :blk table;
     };
 
     var mask: u64 = 0;
-    const lut = if (kind == .short) ranks_suits_lut_short else ranks_suits_lut;
+    const lut = ([_]*const [LEN]u8{
+        &ranks_suits_lut,
+        &ranks_suits_lut_short,
+        &ranks_suits_lut_low,
+    })[@backingInt(kind)];
     const nranks = kind.nRanks();
     for (std.mem.bytesAsSlice([2]u8, text)) |pair| {
-        const rc: u7 = @truncate(pair[0]);
-        const sc: u7 = @truncate(pair[1]);
-        const rank = lut[rc];
-        const suit = lut[sc] -% 16; // suits start at 16
-        const ok = (pair[0] | pair[1]) < 128 and rank < nranks and suit < 49;
+        const rc = pair[0] -% '2';
+        const sc = pair[1] -% '2';
+        const rank = lut[rc % LEN];
+        const suit = lut[sc % LEN] -% 16; // suits start at 16
+        const ok = @max(rc, sc) < LEN and rank < nranks and suit < 49;
         mask |= @as(u64, @intFromBool(ok)) << @truncate(rank +% suit);
+        // std.debug.print("'{s}', rc,sc {},{} rank,suit {},{} ok {} mask {b}\n", .{ pair, rc, sc, rank, suit, ok, mask });
     }
-    return .{ .hand = mask, .kind = kind };
+    return .init(kind, mask);
 }
 
 test parse {
@@ -99,60 +123,101 @@ test parse {
     try testing.expectEqual(0b11111, parse(.short, "6c7c8c9cTc????????????").hand);
     try testing.expectEqual(0b100001111, parse(.short, "Ac6c7c8c9c????????????").hand);
     try testing.expectEqual(0b111110000, parse(.short, "AcKcQcJcTc????????????").hand);
+    try testing.expectEqual(0, parse(.high, " c??????????????").hand);
+    try testing.expectEqual(0, parse(.high, "\rc??????????????").hand);
+    try testing.expectEqual(0, parse(.high, "0c??????????????").hand);
+    try testing.expectEqual(0, parse(.high, "\x00\x00??????????????").hand);
 }
 
 const one_rank_mask: u64 = 0b0000000000000001000000000000000100000000000000010000000000000001;
 
 pub fn format(cs: Cards, w: *Io.Writer) !void {
-    var mask = one_rank_mask;
-    var rank: u8 = 0;
-    while (rank < cs.kind.nRanks()) : (rank += 1) {
-        defer mask <<= 1;
-        const bits = std.bit_set.Integer(64){ .mask = cs.hand & mask };
-        var iter = bits.iterator(.{});
-        while (iter.next()) |id| {
-            const suit: u8 = @truncate(id / 16);
-            try w.print("{c}{c}", .{
-                ev.Card.rankNameRaw(cs.kind.nRanks(), rank, .upper),
-                ev.Card.suitName(suit, .lower),
-            });
-        }
-    }
+    try (Fmt{ .cards = cs, .flags = .{ .color = false } }).format(w);
 }
 
 test format {
     {
         const hand = "2c3h9sTcJhQsKdAs";
-        try testing.expectFmt(hand, "{f}", .{Cards.init(.high, parse(.high, hand).hand)});
+        try testing.expectFmt(hand, "{f}", .{parse(.high, hand)});
     }
     {
         const hand = "TcJhQsKdAs??????";
-        try testing.expectFmt(hand[0..10], "{f}", .{Cards.init(.high, parse(.high, hand).hand)});
+        try testing.expectFmt(hand[0..10], "{f}", .{parse(.high, hand)});
+    }
+    {
+        const hand = "Ac2c3c9cJc";
+        try testing.expectFmt(hand, "{f}", .{parse(.low, hand)});
     }
 }
 
-const FmtColor = struct {
+const Case = enum { upper, lower };
+pub const suit_names = [2][]const u8{ "cdhs", "CDHS" };
+pub const rank_names_high = [2][]const u8{ "23456789tjqka", "23456789TJQKA" };
+pub const rank_names_short = [2][]const u8{ rank_names_high[0][4..], rank_names_high[1][4..] };
+pub const rank_names_low = [2][]const u8{ "a23456789tjqk", "A23456789TJQK" };
+pub const rank_names = [_][2][]const u8{
+    rank_names_high,
+    rank_names_short,
+    rank_names_low,
+};
+
+pub fn suitName(c: u2, case: Case) u8 {
+    return suit_names[@intFromBool(case == .upper)][c];
+}
+
+/// rank: [0,R)
+pub fn rankName(kind: ev.Variant.Kind, rank: u8, case: Case) u8 {
+    assert(rank < kind.nRanks());
+    return rank_names[@backingInt(kind)][@intFromBool(case == .upper)][rank];
+}
+
+pub fn suitVtEscape(suit: u2) []const u8 {
+    return ([4][]const u8{
+        "\x1b[38;2;0;230;0m", //        c - green
+        "\x1b[38;2;140;140;255m", //    d - blue
+        "\x1b[31m", //                  h - red
+        "\x1b[38;2;120;120;120m", //    s - bright black
+    })[suit];
+}
+
+const Fmt = struct {
     cards: Cards,
-    pub fn format(f: Cards.FmtColor, w: *Io.Writer) !void {
+    flags: packed struct { color: bool },
+
+    pub fn format(f: Fmt, w: *Io.Writer) !void {
         var mask = one_rank_mask;
         var rank: u8 = 0;
-        while (rank < 13) : (rank += 1) {
+
+        while (rank < f.cards.kind.nRanks()) : (rank += 1) {
             defer mask <<= 1;
             const bits = std.bit_set.Integer(64){ .mask = @truncate(f.cards.hand & mask) };
             var iter = bits.iterator(.{});
             while (iter.next()) |id| {
-                const suit: u8 = @truncate(id / 16);
-                try ev.Card.FmtColor.format(.{ .R = f.cards.kind.nRanks(), .c = .{ .id = rank * 4 + suit } }, w);
+                const suit: u2 = @truncate(id / 16);
+                const reset = "\x1b[0m";
+                const r = rank; // (rank + @intFromBool(f.cards.kind == .low)) % f.cards.kind.nRanks();
+                if (f.flags.color)
+                    try w.print("{s}{c}{s}", .{
+                        suitVtEscape(suit),
+                        rankName(f.cards.kind, r, .upper),
+                        reset,
+                    })
+                else
+                    try w.print("{c}{c}", .{
+                        rankName(f.cards.kind, r, .upper),
+                        suitName(suit, .lower),
+                    });
             }
         }
     }
 };
 
-pub fn fmtColor(cs: Cards) Cards.FmtColor {
-    return .{ .cards = cs };
+pub fn fmtColor(cs: Cards) Fmt {
+    return .{ .cards = cs, .flags = .{ .color = true } };
 }
 
 const std = @import("std");
 const testing = std.testing;
 const ev = @import("evaluator.zig");
 const Io = std.Io;
+const assert = std.debug.assert;

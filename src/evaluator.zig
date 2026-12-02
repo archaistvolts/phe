@@ -74,8 +74,16 @@ pub const Category = enum(u6) {
     const GROUP_SIZE = @divExact(NFIELDS, 3);
 
     pub fn format(cat: Category, w: *std.Io.Writer) !void {
-        const index = (@backingInt(cat) % GROUP_SIZE);
-        const desc = descriptions[if (cat.kind() == .low) (GROUP_SIZE - 1) - index else index];
+        const index = switch (cat.kind()) {
+            .low => (GROUP_SIZE - 1) - (@backingInt(cat) - @backingInt(Category._straight_flush_low)),
+            .high => @backingInt(cat),
+            .short => switch (cat) {
+                .full_house_short => 6,
+                .flush_short => 5,
+                else => @backingInt(cat) - @backingInt(Category.high_card_short),
+            },
+        };
+        const desc = descriptions[index];
         try w.writeAll(desc);
     }
 };
@@ -87,8 +95,8 @@ pub const Rank = packed struct(u32) {
 
     pub const uninit: Rank = @fromBackingInt(0);
 
-    pub fn init(category: Category, hi: u16, lo: u16) Rank {
-        return .{ .category = category, .hi = @truncate(hi), .lo = @truncate(lo) };
+    pub fn init(category: Category, hi: u13, lo: u13) Rank {
+        return .{ .category = category, .hi = hi, .lo = lo };
     }
 
     pub fn fromInt(r: u32) Rank {
@@ -129,8 +137,8 @@ pub const Rank = packed struct(u32) {
 
     pub const compare = Comparison.init;
 
-    pub fn toShort(r: Rank) Rank {
-        assert(r.category.kind() == .high); // only convert from high
+    pub fn highToShort(r: Rank) Rank {
+        assert(r.category.kind() == .high); // only convert high to short
         return .{
             .hi = r.hi,
             .lo = r.lo,
@@ -144,6 +152,7 @@ pub const Rank = packed struct(u32) {
                 .full_house_short,
                 .four_kind_short,
                 .straight_flush_short,
+
                 .four_kind_low,
                 .three_kind_low,
                 .full_house_low,
@@ -159,67 +168,153 @@ pub const Rank = packed struct(u32) {
         };
     }
 
-    pub fn format(r: Rank, w: *Io.Writer) !void {
+    /// wrapping negate hi and lo to reverse ordering.  also works for low to high.
+    pub fn highToLow(r: Rank) Rank {
+        assert(r.category.kind() == .low); // only convert low
+        return .init(r.category, -%r.hi, -%r.lo);
+    }
+
+    pub fn format(rank: Rank, w: *Io.Writer) !void {
+        var r: Rank = if (rank.category.kind() == .low)
+            rank.highToLow()
+        else
+            rank;
         try w.print("{f} ", .{r.category});
-        switch (r.category.kind()) {
-            else => |K| {
-                const R = K.nRanks();
-                switch (r.category) {
-                    .high_card,
-                    .high_card_low,
-                    .high_card_short,
-                    => try w.print("{c},{c},{c}", .{
-                        Card.rankNameRaw(R, R - 1 -| @clz(r.lo), .upper),
-                        Card.rankNameRaw(R, R - 1 -| @clz(dropHighest(r.lo, 1)), .upper),
-                        Card.rankNameRaw(R, R - 1 -| @clz(dropHighest(r.lo, 2)), .upper),
-                    }),
-                    .one_pair,
-                    .one_pair_low,
-                    .one_pair_short,
-                    => try w.print("{c}s", .{Card.rankNameRaw(R, R - 1 -| @clz(r.hi), .upper)}),
-                    .two_pair,
-                    .two_pair_low,
-                    .two_pair_short,
-                    => try w.print("{c}s and {c}s", .{
-                        Card.rankNameRaw(R, R - 1 -| @clz(r.hi), .upper),
-                        Card.rankNameRaw(R, R - 1 -| @clz(dropHighest(r.hi, 1)), .upper),
-                    }),
-                    .three_kind,
-                    .three_kind_low,
-                    .three_kind_short,
-                    => try w.print("{c}s", .{Card.rankNameRaw(R, R - 1 -| @clz(r.hi), .upper)}),
-                    .straight,
-                    .straight_short,
-                    => try w.print("{c} high", .{if (r.lo == 1) '5' else Card.rankNameRaw(R, @clz(r.lo), .upper)}),
-                    .flush,
-                    .flush_short,
-                    => try w.print("{c},{c} high", .{
-                        Card.rankNameRaw(R, R - 1 -| @clz(r.lo), .upper),
-                        Card.rankNameRaw(R, R - 1 -| @clz(dropHighest(r.lo, 1)), .upper),
-                    }),
-                    .full_house,
-                    .full_house_low,
-                    .full_house_short,
-                    => try w.print("{c}s over {c}s", .{
-                        Card.rankNameRaw(R, R - 1 -| @clz(r.hi), .upper),
-                        Card.rankNameRaw(R, R - 1 -| @clz(r.lo), .upper),
-                    }),
-                    .four_kind,
-                    .four_kind_low,
-                    .four_kind_short,
-                    => try w.print("{c}s", .{Card.rankNameRaw(R, R - 1 -| @clz(r.hi), .upper)}),
-                    .straight_flush,
-                    .straight_flush_short,
-                    => try w.print("{c} high", .{if (r.lo == 1)
-                        @as(u8, if (R == 13) '5' else '9')
-                    else
-                        Card.rankNameRaw(R, @intCast(r.lo), .upper)}),
-                    else => unreachable,
+
+        const kind = r.category.kind();
+        switch (r.category) {
+            .high_card,
+            .high_card_short,
+            => { // desc
+                try w.print("{c}", .{Cards.rankName(kind, 12 - @clz(r.lo), .upper)});
+                inline for (0..4) |_| {
+                    r.lo = dropHighest(r.lo, 1);
+                    try w.print("{c}", .{Cards.rankName(kind, 12 - @clz(r.lo), .upper)});
                 }
             },
+            .high_card_low,
+            => { // asc
+                try w.print("{c}", .{Cards.rankName(kind, 12 - @clz(r.lo), .upper)});
+                inline for (0..4) |_| {
+                    r.lo = dropHighest(r.lo, 1);
+                    try w.print("{c}", .{Cards.rankName(kind, 12 - @clz(r.lo), .upper)});
+                }
+            },
+            .one_pair,
+            .one_pair_short,
+            => { // desc
+                try w.print("{c}{0c}{1c}", .{
+                    Cards.rankName(kind, 12 - @clz(r.hi), .upper),
+                    Cards.rankName(kind, 12 - @clz(r.lo), .upper),
+                });
+                inline for (0..2) |_| {
+                    r.lo = dropHighest(r.lo, 1);
+                    try w.print("{c}", .{Cards.rankName(kind, 12 - @clz(r.lo), .upper)});
+                }
+            },
+            .one_pair_low,
+            => { // asc
+                try w.print("{c}{0c}{1c}", .{
+                    Cards.rankName(kind, 12 - @clz(r.hi), .upper),
+                    Cards.rankName(kind, 12 - @clz(r.lo), .upper),
+                });
+                inline for (0..2) |_| {
+                    r.lo = dropHighest(r.lo, 1);
+                    try w.print("{c}", .{Cards.rankName(kind, 12 - @clz(r.lo), .upper)});
+                }
+            },
+            .two_pair,
+            .two_pair_short,
+            => {
+                try w.print("{c}{0c}", .{Cards.rankName(kind, 12 - @clz(r.hi), .upper)});
+                r.hi = dropHighest(r.hi, 1);
+                try w.print("{c}{0c}{1c}", .{
+                    Cards.rankName(kind, 12 - @clz(r.hi), .upper),
+                    Cards.rankName(kind, @ctz(r.lo), .upper),
+                });
+            },
+            .two_pair_low,
+            => {
+                try w.print("{c}{0c}", .{Cards.rankName(kind, @ctz(r.hi), .upper)});
+                r.hi = dropLowest(r.hi, 1);
+                try w.print("{c}{0c}{1c}", .{
+                    Cards.rankName(kind, @ctz(r.hi), .upper),
+                    Cards.rankName(kind, @ctz(r.lo), .upper),
+                });
+            },
+            .three_kind,
+            .three_kind_short,
+            => {
+                try w.print("{c}{0c}{0c}{1c}", .{
+                    Cards.rankName(kind, 12 - @clz(r.hi), .upper),
+                    Cards.rankName(kind, 12 - @clz(r.lo), .upper),
+                });
+                r.lo = dropHighest(r.lo, 1);
+                try w.print("{c}", .{Cards.rankName(kind, 12 - @clz(r.lo), .upper)});
+            },
+            .three_kind_low,
+            => {
+                try w.print("{c}{0c}{0c}{1c}", .{
+                    Cards.rankName(kind, 12 - @clz(r.hi), .upper),
+                    Cards.rankName(kind, @ctz(r.lo), .upper),
+                });
+                r.lo = dropLowest(r.lo, 1);
+                try w.print("{c}", .{Cards.rankName(kind, @ctz(r.lo), .upper)});
+            },
+            .flush,
+            .flush_short,
+            => {
+                try w.print("{c}", .{Cards.rankName(kind, 12 - @clz(r.lo), .upper)});
+                inline for (0..4) |_| {
+                    r.lo = dropHighest(r.lo, 1);
+                    try w.print("{c}", .{Cards.rankName(kind, 12 - @clz(r.lo), .upper)});
+                }
+            },
+            .straight,
+            .straight_flush,
+            => switch (r.lo) {
+                0 => try w.print("A{s}", .{Cards.rank_names_high[1][0..4]}),
+                else => |x| try w.print("{s}", .{Cards.rank_names_high[1][x - 1 ..][0..5]}),
+            },
+            .straight_short,
+            .straight_flush_short,
+            => switch (r.lo) {
+                0 => try w.print("A{s}", .{Cards.rank_names_short[1][0..4]}),
+                else => |x| try w.print("{s}", .{Cards.rank_names_short[1][x - 1 ..][0..5]}),
+            },
+            .full_house,
+            .full_house_low,
+            .full_house_short,
+            => try w.print("{c}{0c}{0c}{1c}{1c}", .{
+                Cards.rankName(kind, 12 - @clz(r.hi), .upper),
+                Cards.rankName(kind, 12 - @clz(r.lo), .upper),
+            }),
+            .four_kind,
+            .four_kind_low,
+            .four_kind_short,
+            => try w.print("{c}{0c}{0c}{0c}{1c}", .{
+                Cards.rankName(kind, 12 -| @clz(r.hi), .upper),
+                Cards.rankName(kind, @ctz(r.lo), .upper),
+            }),
+            else => unreachable,
         }
-        try w.writeByte(' ');
-        try (FmtBinary{ .r = r }).format(w);
+        if (false) {
+            try w.writeByte(' ');
+            try (FmtBinary{ .r = r }).format(w);
+        }
+    }
+
+    test format {
+        try std.testing.expectFmt("Flush AJ932", "{f}", .{evaluateHand(.high, "Ac2c3c9cJc")});
+        try std.testing.expectFmt("High Card J932A", "{f}", .{evaluateHand(.low, "Ac2c3c9cJc")});
+        try std.testing.expectFmt("High Card JT963", "{f}", .{evaluateHand(.low, "3s6h9sTsJcKdKs")});
+        try std.testing.expectFmt("High Card T9732", "{f}", .{evaluateHand(.low, "2d3d3h7h9c9dTd")});
+        try std.testing.expectFmt("Straight Flush TJQKA", "{f}", .{evaluateHand(.short, "AsKsQsJsTs")});
+        try std.testing.expectFmt("Straight TJQKA", "{f}", .{evaluateHand(.short, "AcKcQsJsTs")});
+        try std.testing.expectFmt("Flush KJT98", "{f}", .{evaluateHand(.short, "KdJd8dTd9h6d9dQs")});
+        try std.testing.expectFmt("Two Pair 44KKT", "{f}", .{evaluateHand(.low, "Kh4h4dKsTd4c")});
+        try std.testing.expectFmt("Straight A6789", "{f}", .{evaluateHand(.short, "As9cJs7s8d6h9s7d")});
+        try std.testing.expectFmt("One Pair AAJ87", "{f}", .{evaluateHand(.short, "AsAcJs7s8d")});
     }
 
     pub const FmtBinary = struct {
@@ -255,20 +350,20 @@ pub const Variant = enum(u8) {
 
     pub fn nCards(v: Variant) u8 {
         return switch (v) {
-            inline else => |t| @tagName(t)[@tagName(t).len - 1] - '5' + 5,
+            inline else => |t| @tagName(t)[@tagName(t).len - 1] - '0',
         };
     }
 
     pub const Kind = enum {
-        // Warning: changing order will break Variant.kind()
+        // WARNING: changing order will break Variant.kind() and others.
         high,
         short,
         low,
 
         pub fn nRanks(k: Kind) u8 {
             return switch (k) {
-                .short => 9,
                 .high, .low => 13,
+                .short => 9,
             };
         }
 
@@ -298,130 +393,18 @@ pub const Variant = enum(u8) {
 /// accepts hand of card names such as AcJh3dTs. converts names to ids,
 /// copies to a temporary buffer and evaluates with buffer.
 pub fn evaluateHand(kind: Variant.Kind, hand: []const u8) Rank {
-    const handmask = Cards.parse(kind, hand).hand;
-    const lut: [@typeInfo(Variant.Kind).@"enum".field_names.len][8]Variant = .{ // zig fmt: off
-        .{ .high5,  .high5,  .high5,  .high5,  .high5,  .high6,  .high7,  .high8 },
-        .{ .short5, .short5, .short5, .short5, .short5, .short6, .short7, .short8 },
-        .{ .low5,   .low5,   .low5,   .low5,   .low5,   .low6,   .low7,   .low8 },
-    };// zig fmt: on
     const len = @divExact(hand.len, 2);
-    assert(len <= 8);
-    return evaluateCards(lut[@backingInt(kind)][len], handmask);
+    assert(0 < len and len <= 8);
+    const kind_lengths = std.EnumArray(Variant.Kind, [8]Variant).init(.{ // zig fmt: off
+        //                1        2        3        4        5        6        7        8
+        .high =  .{  .high5,  .high5,  .high5,  .high5,  .high5,  .high6,  .high7,  .high8 },
+        .short = .{ .short5, .short5, .short5, .short5, .short5, .short6, .short7, .short8 },
+        .low =   .{   .low5,   .low5,   .low5,   .low5,   .low5,   .low6,   .low7,   .low8 },
+    });  // zig fmt: on
+    return evaluateCards(kind_lengths.get(kind)[len - 1], Cards.parse(kind, hand).hand);
 }
 
-/// Evaluate cards with low rules where there are no straights or flushes, ace
-/// is always low, there are 13 ranks, and A2345 is the best possible hand.
-///
-/// Returned Rank hi and lo integers are inverted with the `-%` operator so that
-/// low hands score higher.
-pub fn evaluateCardsLow(comptime V: Variant, cards: [V.nCards()]u8) Rank {
-    comptime assert(V.kind() == .low);
-    const R: u4 = comptime V.kind().nRanks();
-    const N = comptime V.nCards();
-    const u8xR = @Vector(R, u8);
-    const u1xR = @Vector(R, u1);
-    const uR = @Int(.unsigned, R);
-
-    var ranksuits: [R]u8 = @splat(0); // suit masks by rank
-    var ranks: uR = 0; // all ranks mask
-    // util.trace(@src(), "{t} {any} R {} N {}\n", .{ V, cards, R, N });
-    inline for (0..N) |i| {
-        const rank = ((cards[i] >> 2) + 1) % R; // +1 % R to shift A to low
-        assert(rank < R);
-        const suit = cards[i] & 0b11;
-        const rankmask = @as(uR, 1) << @truncate(rank);
-        ranks |= rankmask;
-        const suitmask = @as(u8, 1) << @truncate(suit);
-        ranksuits[rank] |= suitmask;
-    }
-
-    const nranks = @popCount(ranks);
-    const bin_fmt = std.fmt.comptimePrint("{{b:0>{}}}", .{R});
-    util.trace(@src(), // zig fmt: off
-            \\V             :{t}
-            \\cards         :{f}
-            \\ranksuits     :{b:0>4}
-            \\ranks         :
-            ++ bin_fmt ++ \\
-            \\nranks        :{}
-            \\
-            \\
-        , .{ // zig fmt: on
-        V,
-        Cards.init(V.kind(), &cards).fmtColor(),
-        @as(u8xR, ranksuits),
-        ranks,
-        nranks,
-    });
-    const ret: Rank = switch (nranks) {
-        inline 5...N => blk: {
-            ranks = @bitReverse(ranks);
-            for (0..nranks - 5) |_|
-                ranks &= ranks - 1;
-            ranks = @bitReverse(ranks);
-            // we use -% throughout to so that a lower ranks produce a larger ints
-            break :blk .init(.high_card_low, 0, -%ranks);
-        },
-        4 => blk: {
-            const rankcounts = @popCount(@as(u8xR, ranksuits));
-            var pair: uR = @bitCast(@as(u1xR, @bitCast(rankcounts >= @as(u8xR, @splat(2)))));
-            if (N == 5)
-                break :blk .init(.one_pair_low, -%pair, -%ranks)
-            else {
-                pair = keepLowest(pair, 1);
-                break :blk .init(.one_pair_low, -%pair, -%keepLowest(ranks & ~pair, 3));
-            }
-        },
-        3 => blk: {
-            const rankcounts = @popCount(@as(u8xR, ranksuits));
-            var pair: uR = @bitCast(@as(u1xR, @bitCast(rankcounts >= @as(u8xR, @splat(2)))));
-            var trip: uR = @bitCast(@as(u1xR, @bitCast(rankcounts >= @as(u8xR, @splat(3)))));
-            // util.trace(@src(), "3. ranks {b:0>13} pair {b:0>13} trip {b:0>13}\n", .{ ranks, pair, trip });
-            if (@popCount(pair) >= 2) { // prefer 2 pair
-                pair = keepLowest(pair, 2);
-                break :blk .init(.two_pair_low, -%pair, -%keepLowest(ranks & ~pair, 1));
-            } else {
-                trip = keepLowest(trip, 1);
-                break :blk .init(.three_kind_low, -%trip, -%keepLowest(ranks & ~trip, 2));
-            }
-        },
-        2 => blk: {
-            const rankcounts = @popCount(@as(u8xR, ranksuits));
-            var trip: uR = @bitCast(@as(u1xR, @bitCast(rankcounts >= @as(u8xR, @splat(3)))));
-            if (trip != 0) { // prefer full house
-                trip = keepLowest(trip, 1);
-                var pair: uR = @bitCast(@as(u1xR, @bitCast(rankcounts >= @as(u8xR, @splat(2)))));
-                const other_pair = pair & ~trip;
-                if (other_pair != 0) {
-                    pair = keepLowest(other_pair, 1);
-                    break :blk .init(.full_house_low, -%trip, -%pair);
-                }
-            }
-
-            var quad: uR = @bitCast(@as(u1xR, @bitCast(rankcounts >= @as(u8xR, @splat(4)))));
-            if (N == 8 and @popCount(quad) > 1)
-                quad = keepLowest(quad, 1);
-            break :blk .init(.four_kind_low, -%quad, -%keepLowest(ranks & ~quad, 1));
-        },
-        else => unreachable,
-    };
-
-    util.trace(@src(), "ret           :{f}\n\n", .{ret});
-    return ret;
-}
-
-/// cards is a suit major, rank minor mask of card ids which usually range from
-/// [0,52) and with suit ranks aligned to 16 bits.
-///
-/// Example: 0b11111 is a 5 card straight flush 2c-6c.
-pub fn evaluateCards2(comptime V: Variant, cards: u64) Rank {
-    const rank = evaluateCardsInner(V, cards);
-    if (comptime V.kind() == .short)
-        return rank.toShort();
-    return rank;
-}
-
-/// WARNING: this is likely slower than `evaluateCards` due to conversion from ids to mask.
+/// WARNING: this is likely slower than `evaluateCards` due to ids to mask conversion.
 ///
 /// ids range from [0,52) when V.kind() is high or low and from [0,36) when small.
 pub fn evaluateIds(V: Variant, ids: []const u8) Rank {
@@ -434,80 +417,123 @@ pub fn evaluateIds(V: Variant, ids: []const u8) Rank {
 /// For Example: 0b11111 is a 5 card straight flush 2c-6c.
 pub fn evaluateCards(V: Variant, cards: u64) Rank {
     return switch (V.kind()) {
-        .high => evaluateCardsInner(V, cards),
-        .short => evaluateCardsInner(V, cards).toShort(),
+        .high => evaluateCardsHigh(V, cards),
+        .short => evaluateCardsHigh(V, cards).highToShort(),
         .low => evaluateCardsLow(V, cards),
     };
 }
 
-// TODO remove comptime from V param.
-fn evaluateCardsInner(V: Variant, cards: u64) Rank {
-    const C = V.nCards();
+pub fn evaluateCardsHigh(V: Variant, cards: u64) Rank {
+    const ncards = V.nCards();
     const kind = V.kind();
-    const R: u4 = @intCast(kind.nRanks());
-    const u16x4 = @Vector(4, u16);
-
-    const suits: u16x4 = @bitCast(cards);
+    const nranks: u4 = @intCast(kind.nRanks());
+    const suits: u13x4 = @intCast(@as(u16x4, @bitCast(cards)));
     const ranks = @reduce(.Or, suits);
 
+    const isflushes = @popCount(suits) >= @as(u16x4, @splat(5));
+    if (@import("builtin").is_test) {
+        assert(@popCount(cards) <= ncards); // permit less than C cards
+        const ranksmask = (@as(u16, 1) << nranks) - 1;
+        assert(0 == @reduce(.Or, suits & ~@as(u16x4, @splat(ranksmask)))); // ranks above R
+        assert(@reduce(.Add, @as(@Vector(4, u8), @as(@Vector(4, u1), @bitCast(isflushes)))) <= 1);
+    }
+    const mflushsuit = simd.firstTrue(isflushes);
+    const mflush: ?u16 = if (mflushsuit) |suit| @truncate(@as([4]u16, suits)[suit]) else null;
+
+    if (mflush) |flush| {
+        @branchHint(.unlikely);
+        if (highestStraight(nranks, flush)) |i| {
+            @branchHint(.unlikely);
+            return .init(.straight_flush, 0, @intCast(i));
+        }
+    }
+
     const a, const b, const c, const d = suits;
-    const pairplus = (a & b) | (c & d) | ((a | b) & (c | d)); // pair or better ranks
-    const tripplus = (a & b & (c | d)) | (c & d & (a | b)); //   trip or better ranks
+    const pairplus = // pair or better ranks
+        (a & b) |
+        (c & d) |
+        ((a | b) & (c | d));
+    const tripplus = // trip or better ranks
+        (a & b & (c | d)) |
+        (c & d & (a | b));
     const quads = a & b & c & d;
     const trips = tripplus & ~quads;
     const pairs = pairplus & ~tripplus;
 
-    util.trace(@src(),
+    var ret: Rank = undefined;
+    defer util.trace(@src(),
         \\V                 :{t}
         \\cards             :{f}
-        \\                  :---As    8     2---Ah    8     2---Ad    8     2---Ac    8     2
-        \\                  :{b:0>64}
-        \\ranks             :{b:0>13}
-        \\pairs             :{b:0>13}
-        \\trips             :{b:0>13}
-        \\quads             :{b:0>13}
+        // \\                  :---As    8     2---Ah    8     2---Ad    8     2---Ac    8     2
+        // \\                  :{b:0>64}
+        // \\ranks             :{b:0>13}
+        // \\pairs             :{b:0>13}
+        // \\trips             :{b:0>13}
+        // \\quads             :{b:0>13}
+        \\ret               :{f}
         \\
         \\
     , .{
         V,
         Cards.init(kind, cards).fmtColor(),
-        cards,
-        ranks,
-        pairs,
-        trips,
-        quads,
+        // cards,
+        // ranks,
+        // pairs,
+        // trips,
+        // quads,
+        ret,
     });
 
-    assert(@popCount(cards) <= C); // permit less than C cards
-    const ranksmask = (@as(u16, 1) << R) - 1;
-    assert(0 == @reduce(.Or, suits & ~@as(u16x4, @splat(ranksmask)))); // ranks above R
+    if (quads != 0) {
+        @branchHint(.unlikely);
+        ret = .init(.four_kind, quads, ranks & ~quads);
+        return ret;
+    }
 
-    if (quads != 0) // FIXME N=8 and straight flush
-        return .init(.four_kind, quads, ranks & ~quads);
-    if (trips != 0 and pairs != 0)
-        return .init(.full_house, trips, pairs);
-
-    const isflushes = @popCount(suits) >= @as(u16x4, @splat(5));
-    assert(@reduce(.Add, @as(@Vector(4, u8), @as(@Vector(4, u1), @bitCast(isflushes)))) <= 1);
-    const mflushsuit = simd.firstTrue(isflushes);
-    const mflush: ?u16 = if (mflushsuit) |suit| @truncate(@as([4]u16, suits)[suit]) else null;
-    if (mflush) |flush|
-        return if (highestStraight(kind, flush)) |i|
-            .init(.straight_flush, 0, i)
-        else
-            .init(.flush, 0, switch (@popCount(flush) - 5) {
-                inline 0, 1, 2, 3 => |n| dropLowest(flush, n),
+    if (kind == .short) {
+        if (mflush) |flush| {
+            @branchHint(.unlikely);
+            ret = .init(.flush, 0, switch (@popCount(flush) - 5) {
+                0, 1, 2, 3 => |n| @truncate(dropLowest(flush, n)),
                 else => unreachable,
             });
 
-    if (highestStraight(kind, @truncate(ranks))) |i|
-        return .init(.straight, 0, i);
+            return ret;
+        }
+    }
 
-    if (trips != 0)
-        return .init(.three_kind, trips, dropLowest(ranks & ~trips, C - 5));
+    if (@popCount(trips) > 1) {
+        @branchHint(.unlikely);
+        const tripshi = dropLowest(trips, 1);
+        ret = .init(.full_house, tripshi, trips & ~tripshi);
+        return ret;
+    }
+    if (trips != 0 and pairs != 0) {
+        ret = .init(.full_house, trips, pairs);
+        return ret;
+    }
+
+    if (mflush) |flush| {
+        assert(kind != .short);
+        ret = .init(.flush, 0, switch (@popCount(flush) - 5) {
+            0, 1, 2, 3 => |n| @truncate(dropLowest(flush, n)),
+            else => unreachable,
+        });
+        return ret;
+    }
+
+    if (highestStraight(nranks, @truncate(ranks))) |i| {
+        ret = .init(.straight, 0, @intCast(i));
+        return ret;
+    }
+
+    if (trips != 0) {
+        ret = .init(.three_kind, trips, dropLowest(ranks & ~trips, ncards - 5));
+        return ret;
+    }
 
     const npairs = @popCount(pairs);
-    return switch (npairs) {
+    ret = switch (npairs) {
         4 => blk: {
             const hi = dropLowest(pairs, 2);
             break :blk .init(.two_pair, hi, keepHighest(ranks & ~hi, 1));
@@ -517,17 +543,116 @@ fn evaluateCardsInner(V: Variant, cards: u64) Rank {
             break :blk .init(.two_pair, hi, keepHighest(ranks & ~hi, 1));
         },
         2 => .init(.two_pair, pairs, keepHighest(ranks & ~pairs, 1)),
-        1 => .init(.one_pair, pairs, dropLowest(ranks & ~pairs, C - 5)),
-        0 => .init(.high_card, 0, dropLowest(ranks, C - 5)),
+        1 => .init(.one_pair, pairs, dropLowest(ranks & ~pairs, ncards - 5)),
+        0 => .init(.high_card, 0, dropLowest(ranks, ncards - 5)),
         else => unreachable,
     };
+    return ret;
 }
 
-/// fast and preferred over other variants below.
+pub const u16x4 = @Vector(4, u16);
+pub const u13x4 = @Vector(4, u13);
+
+/// Evaluate cards with low rules where there are no straights or flushes, ace
+/// is always low, there are 13 ranks, and A2345 is the best possible hand.
+///
+/// Returned Rank hi and lo integers are inverted with the `-%` operator so that
+/// low hands score higher.
+pub fn evaluateCardsLow(V: Variant, cards: u64) Rank {
+    const kind = V.kind();
+    assert(kind == .low);
+    const ncards: u5 = @truncate(V.nCards());
+    const suits: u13x4 = @intCast(@as(u16x4, @bitCast(cards)));
+    assert(@reduce(.Add, @popCount(suits)) == ncards);
+    const ranks: u13 = @intCast(@reduce(.Or, suits));
+    const a, const b, const c, const d = suits;
+    var pairplus = // pair or better ranks
+        (a & b) |
+        (c & d) |
+        ((a | b) & (c | d));
+    var tripplus = //   trip or better ranks
+        (a & b & (c | d)) |
+        (c & d & (a | b));
+    var quads = a & b & c & d;
+    var trips = tripplus & ~quads;
+    var pairs = pairplus & ~tripplus;
+    const nranks = @popCount(ranks);
+    util.trace(@src(),
+        \\V                 :{t}
+        \\cards             :{f}
+        // \\                  :---As    8     2---Ah    8     2---Ad    8     2---Ac    8     2
+        // \\                  :{b:0>64}
+        // \\suits             :{b:0>13}:
+        // \\ranks             :{b:0>13}: nranks {}
+        \\
+    , .{
+        V,
+        Cards.init(kind, cards).fmtColor(),
+        // cards,
+        // suits,
+        // ranks,
+        // nranks,
+    });
+
+    const ret: Rank = switch (nranks) {
+        5...8 => blk: {
+            const nextra = nranks - 5;
+            break :blk .init(.high_card_low, 0, if (nextra == 0)
+                ranks
+            else
+                dropHighest(ranks, nextra));
+        },
+        4 => blk: {
+            if (ncards == 5)
+                break :blk .init(.one_pair_low, pairs, ranks)
+            else {
+                pairplus = keepLowest(pairplus, 1);
+                break :blk .init(.one_pair_low, pairplus, keepLowest(ranks & ~pairplus, 3));
+            }
+        },
+        3 => blk: {
+            const npairplus = @popCount(pairplus);
+            switch (npairplus) {
+                3 => {
+                    pairplus = dropLowest(pairplus, 1);
+                    break :blk .init(.two_pair_low, pairplus, keepLowest(ranks & ~pairplus, 1));
+                },
+                2 => {
+                    break :blk .init(.two_pair_low, pairplus, keepLowest(ranks & ~pairplus, 1));
+                },
+                1 => {
+                    assert(tripplus != 0);
+                    tripplus = keepLowest(tripplus, 1);
+                    break :blk .init(.three_kind_low, tripplus, keepLowest(ranks & ~tripplus, 2));
+                },
+                else => unreachable,
+            }
+        },
+        2 => blk: {
+            if (trips != 0) { // prefer full house
+                trips = keepLowest(trips, 1);
+                const other_pair = pairs & ~trips;
+                if (other_pair != 0) {
+                    pairs = keepLowest(other_pair, 1);
+                    break :blk .init(.full_house_low, trips, pairs);
+                }
+            }
+
+            if (ncards == 8 and @popCount(quads) > 1)
+                quads = keepLowest(quads, 1);
+            break :blk .init(.four_kind_low, quads, keepLowest(ranks & ~quads, 1));
+        },
+        else => unreachable,
+    };
+    util.trace(@src(), "ret               :{f}\n\n", .{ret.highToLow()});
+    return ret.highToLow();
+}
+
+/// fast. prefer over other variants below.
 fn dropLowest(source: anytype, count: u8) @TypeOf(source) {
     var ret = source;
     for (0..count) |_|
-        ret &= ret -| 1;
+        ret &= ret - 1;
     return ret;
 }
 
@@ -540,7 +665,7 @@ fn keepLowest(source: anytype, count: u8) @TypeOf(source) {
     var rem = source;
     var ret: T = 0;
     for (0..count) |_| {
-        ret |= @as(T, 1) << @intCast(@ctz(rem));
+        ret |= @as(T, 1) << @ctz(rem);
         rem &= rem - 1;
     }
     return ret;
@@ -560,35 +685,31 @@ fn keepHighest(source: anytype, count: u8) @TypeOf(source) {
     return ret;
 }
 
-fn highestStraight(kind: Variant.Kind, ranks_mask: u16) ?u16 {
+inline fn highestStraight(nranks: u8, ranks_mask: u16) ?u16 {
     var ranks = ranks_mask;
     ranks <<= 1;
-    const nranks = kind.nRanks();
     ranks |= ranks_mask >> @truncate(nranks - 1);
 
-    const starts = ranks &
+    const startbit = ranks &
         (ranks >> 1) & (ranks >> 2) &
         (ranks >> 3) & (ranks >> 4); // non zero for contiguous straights.
-    const ret: [2]?u16 = .{ 18 - @clz(starts), null }; // FIXME 18 because reasons
-    // util.trace(
-    //     @src(),
-    //     "ranks_mask {b:0>16} starts {b:0>16} @clz(starts) {} 16-@clz(starts) {} ret {?}\n",
-    //     .{ ranks_mask, starts, @clz(starts), 16 - @clz(starts), ret[@intFromBool(starts == 0)] },
-    // );
-    return ret[@intFromBool(starts == 0)];
-}
-
-fn packInts(N: comptime_int, T: type, ints: [N]T) @Int(.unsigned, @bitSizeOf(T) * N) {
-    return @bitCast(ints);
-}
-
-fn u8x3_u32(ints: anytype) u32 {
-    return packInts(3, u8, ints);
+    const hibit = 15 -% @clz(startbit);
+    const ret: [2]?u16 = .{ hibit, null };
+    // util.trace(@src(),
+    //     \\ranks0   {b:0>14}
+    //     \\ranks1   {b:0>14}
+    //     \\startbit {b:0>14}
+    //     \\ret      {?b:0>14}
+    //     \\
+    //     \\
+    // , .{ ranks_mask, ranks, startbit, ret[0] });
+    return ret[@intFromBool(startbit == 0)];
 }
 
 test {
-    _ = @import("evaluator_tests.zig");
+    _ = @import("tests.zig");
     _ = Cards;
+    _ = Rank;
 }
 
 const std = @import("std");
@@ -598,6 +719,4 @@ const mem = std.mem;
 const math = std.math;
 const Io = std.Io;
 const util = @import("util.zig");
-
-pub const Card = @import("Card.zig");
 pub const Cards = @import("Cards.zig");

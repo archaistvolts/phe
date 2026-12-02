@@ -16,8 +16,8 @@ pub fn main(init: std.process.Init) !void {
     const cmd = std.meta.stringToEnum(Cmd, command) orelse bail("command '{s}' not supported.  expected one of {any}\n", .{ variant, std.meta.tags(Cmd) });
 
     const r1 = ev.evaluateHand(kind, hand1);
-    std.debug.print("{}\n", .{r1});
     const r2 = ev.evaluateHand(kind, hand2);
+    std.debug.print("{f}\n{f}\n", .{ r1, r2 });
     const cards1 = ev.Cards.parse(kind, hand1);
     const cards2 = ev.Cards.parse(kind, hand2);
     var w = std.Io.File.stdout().writer(init.io, &.{});
