@@ -315,6 +315,8 @@ pub const Rank = packed struct(u32) {
         try std.testing.expectFmt("Two Pair 44KKT", "{f}", .{evaluateHand(.low, "Kh4h4dKsTd4c")});
         try std.testing.expectFmt("Straight A6789", "{f}", .{evaluateHand(.short, "As9cJs7s8d6h9s7d")});
         try std.testing.expectFmt("One Pair AAJ87", "{f}", .{evaluateHand(.short, "AsAcJs7s8d")});
+        try std.testing.expectFmt("Four Kind 22224", "{f}", .{evaluateHand(.high, "2c2d2h2s3c3d4c")});
+        try std.testing.expectFmt("Four Kind 33332", "{f}", .{evaluateHand(.high, "2c2d2h2s3c3d3h3s")});
     }
 
     pub const FmtBinary = struct {
@@ -426,128 +428,130 @@ pub fn evaluateCards(V: Variant, cards: u64) Rank {
 pub fn evaluateCardsHigh(V: Variant, cards: u64) Rank {
     const ncards = V.nCards();
     const kind = V.kind();
-    const nranks: u4 = @intCast(kind.nRanks());
+    const nranks = kind.nRanks();
     const suits: u13x4 = @intCast(@as(u16x4, @bitCast(cards)));
     const ranks = @reduce(.Or, suits);
-
-    const isflushes = @popCount(suits) >= @as(u16x4, @splat(5));
-    if (@import("builtin").is_test) {
-        assert(@popCount(cards) <= ncards); // permit less than C cards
-        const ranksmask = (@as(u16, 1) << nranks) - 1;
-        assert(0 == @reduce(.Or, suits & ~@as(u16x4, @splat(ranksmask)))); // ranks above R
-        assert(@reduce(.Add, @as(@Vector(4, u8), @as(@Vector(4, u1), @bitCast(isflushes)))) <= 1);
-    }
-    const mflushsuit = simd.firstTrue(isflushes);
-    const mflush: ?u16 = if (mflushsuit) |suit| @truncate(@as([4]u16, suits)[suit]) else null;
-
-    if (mflush) |flush| {
-        @branchHint(.unlikely);
-        if (highestStraight(nranks, flush)) |i| {
-            @branchHint(.unlikely);
-            return .init(.straight_flush, 0, @intCast(i));
-        }
-    }
-
+    const flushmask: u4 = @bitCast(@popCount(suits) >= @as(u16x4, @splat(5)));
     const a, const b, const c, const d = suits;
+    const a_and_b = a & b;
+    const c_and_d = c & d;
+    const a_or_b = a | b;
+    const c_or_d = c | d;
     const pairplus = // pair or better ranks
-        (a & b) |
-        (c & d) |
-        ((a | b) & (c | d));
+        a_and_b |
+        c_and_d |
+        (a_or_b & c_or_d);
     const tripplus = // trip or better ranks
-        (a & b & (c | d)) |
-        (c & d & (a | b));
-    const quads = a & b & c & d;
-    const trips = tripplus & ~quads;
-    const pairs = pairplus & ~tripplus;
+        (a_and_b & c_or_d) |
+        (c_and_d & a_or_b);
 
-    var ret: Rank = undefined;
-    defer util.trace(@src(),
+    var rank: Rank = undefined;
+    defer if (false) util.trace(@src(),
         \\V                 :{t}
-        \\cards             :{f}
+        \\cards             :{f} {f}
+        // \\ranks             :{b:0>13}
         // \\                  :---As    8     2---Ah    8     2---Ad    8     2---Ac    8     2
         // \\                  :{b:0>64}
-        // \\ranks             :{b:0>13}
-        // \\pairs             :{b:0>13}
-        // \\trips             :{b:0>13}
-        // \\quads             :{b:0>13}
-        \\ret               :{f}
+        \\rank              :{f}
         \\
         \\
     , .{
         V,
         Cards.init(kind, cards).fmtColor(),
-        // cards,
+        Cards.init(kind, cards),
         // ranks,
-        // pairs,
-        // trips,
-        // quads,
-        ret,
+        rank,
     });
 
-    if (quads != 0) {
-        @branchHint(.unlikely);
-        ret = .init(.four_kind, quads, ranks & ~quads);
-        return ret;
+    if (flushmask == 0 and tripplus == 0 and pairplus != 0) {
+        @branchHint(.likely);
+        if (highestStraight(nranks, ranks)) |mstraight| {
+            @branchHint(.unlikely);
+            rank = .init(.straight, 0, mstraight);
+            return rank;
+        }
+        rank = switch (@popCount(pairplus)) {
+            1 => .init(.one_pair, pairplus, dropLowest2(ranks & ~pairplus, ncards - 5)),
+            2 => .init(.two_pair, pairplus, keepHighest(ranks & ~pairplus, 1)),
+            3 => blk: {
+                const hi = dropLowest(pairplus, 1);
+                break :blk .init(.two_pair, hi, keepHighest(ranks & ~hi, 1));
+            },
+            4 => blk: {
+                const hi = dropLowest(pairplus, 2);
+                break :blk .init(.two_pair, hi, keepHighest(ranks & ~hi, 1));
+            },
+            else => unreachable,
+        };
+        return rank;
     }
 
-    if (kind == .short) {
-        if (mflush) |flush| {
+    if (flushmask == 0 and pairplus == 0) {
+        @branchHint(.likely);
+        if (highestStraight(nranks, ranks)) |mstraight| {
             @branchHint(.unlikely);
-            ret = .init(.flush, 0, switch (@popCount(flush) - 5) {
-                0, 1, 2, 3 => |n| @truncate(dropLowest(flush, n)),
-                else => unreachable,
-            });
+            rank = .init(.straight, 0, mstraight);
+            return rank;
+        }
+        rank = .init(.high_card, 0, dropLowest2(ranks, ncards - 5));
+        return rank;
+    }
 
-            return ret;
+    if (flushmask != 0) {
+        @branchHint(.unlikely);
+        const flush = @as([4]u13, suits)[@ctz(flushmask)];
+        if (highestStraight(nranks, flush)) |sf| {
+            @branchHint(.unlikely);
+            rank = .init(.straight_flush, 0, sf);
+            return rank;
         }
     }
 
+    const quads = a_and_b & c_and_d;
+    if (quads != 0) {
+        @branchHint(.unlikely);
+        rank = .init(.four_kind, quads, keepHighest(ranks & ~quads, 1));
+        return rank;
+    }
+
+    if (flushmask != 0 and kind == .short) {
+        @branchHint(.unlikely);
+        const flush = @as([4]u13, suits)[@ctz(flushmask)];
+        rank = .init(.flush, 0, keepLowest5(flush));
+        return rank;
+    }
+
+    const trips = tripplus & ~quads;
     if (@popCount(trips) > 1) {
         @branchHint(.unlikely);
         const tripshi = dropLowest(trips, 1);
-        ret = .init(.full_house, tripshi, trips & ~tripshi);
-        return ret;
+        rank = .init(.full_house, tripshi, trips & ~tripshi);
+        return rank;
     }
+
+    const pairs = pairplus & ~tripplus;
     if (trips != 0 and pairs != 0) {
-        ret = .init(.full_house, trips, pairs);
-        return ret;
+        @branchHint(.unlikely);
+        rank = .init(.full_house, trips, pairs);
+        return rank;
     }
 
-    if (mflush) |flush| {
-        assert(kind != .short);
-        ret = .init(.flush, 0, switch (@popCount(flush) - 5) {
-            0, 1, 2, 3 => |n| @truncate(dropLowest(flush, n)),
-            else => unreachable,
-        });
-        return ret;
+    if (flushmask != 0) {
+        @branchHint(.unlikely);
+        const flush = @as([4]u13, suits)[@ctz(flushmask)];
+        rank = .init(.flush, 0, keepLowest5(flush));
+        return rank;
     }
 
-    if (highestStraight(nranks, @truncate(ranks))) |i| {
-        ret = .init(.straight, 0, @intCast(i));
-        return ret;
+    if (highestStraight(nranks, ranks)) |mstraight| {
+        @branchHint(.unlikely);
+        rank = .init(.straight, 0, mstraight);
+        return rank;
     }
 
-    if (trips != 0) {
-        ret = .init(.three_kind, trips, dropLowest(ranks & ~trips, ncards - 5));
-        return ret;
-    }
-
-    const npairs = @popCount(pairs);
-    ret = switch (npairs) {
-        4 => blk: {
-            const hi = dropLowest(pairs, 2);
-            break :blk .init(.two_pair, hi, keepHighest(ranks & ~hi, 1));
-        },
-        3 => blk: {
-            const hi = dropLowest(pairs, 1);
-            break :blk .init(.two_pair, hi, keepHighest(ranks & ~hi, 1));
-        },
-        2 => .init(.two_pair, pairs, keepHighest(ranks & ~pairs, 1)),
-        1 => .init(.one_pair, pairs, dropLowest(ranks & ~pairs, ncards - 5)),
-        0 => .init(.high_card, 0, dropLowest(ranks, ncards - 5)),
-        else => unreachable,
-    };
-    return ret;
+    assert(trips != 0);
+    rank = .init(.three_kind, trips, dropLowest2(ranks & ~trips, ncards - 5));
+    return rank;
 }
 
 pub const u16x4 = @Vector(4, u16);
@@ -600,7 +604,7 @@ pub fn evaluateCardsLow(V: Variant, cards: u64) Rank {
             break :blk .init(.high_card_low, 0, if (nextra == 0)
                 ranks
             else
-                dropHighest(ranks, nextra));
+                dropHighest2(ranks, nextra));
         },
         4 => blk: {
             if (ncards == 5)
@@ -649,15 +653,26 @@ pub fn evaluateCardsLow(V: Variant, cards: u64) Rank {
 }
 
 /// fast. prefer over other variants below.
-fn dropLowest(source: anytype, count: u8) @TypeOf(source) {
+fn dropLowest(source: anytype, count: comptime_int) @TypeOf(source) {
+    var ret = source;
+    inline for (0..count) |_|
+        ret &= ret - 1;
+    return ret;
+}
+
+fn dropLowest2(source: anytype, count: u8) @TypeOf(source) {
     var ret = source;
     for (0..count) |_|
         ret &= ret - 1;
     return ret;
 }
 
-fn dropHighest(source: anytype, count: u8) @TypeOf(source) {
+fn dropHighest(source: anytype, count: comptime_int) @TypeOf(source) {
     return @bitReverse(dropLowest(@bitReverse(source), count));
+}
+
+fn dropHighest2(source: anytype, count: u8) @TypeOf(source) {
+    return @bitReverse(dropLowest2(@bitReverse(source), count));
 }
 
 fn keepLowest(source: anytype, count: u8) @TypeOf(source) {
@@ -676,16 +691,22 @@ fn keepHighest(source: anytype, count: u8) @TypeOf(source) {
     var rem = source;
     var ret: T = 0;
     for (0..count) |_| {
-        const b = @as(T, 1) << @intCast(@bitSizeOf(T) - 1 - @clz(rem));
+        const b = @as(T, 1) << @intCast(@bitSizeOf(T) - 1 -| @clz(rem));
         ret |= b;
         rem &= ~b;
     }
-
     // util.trace(@src(), "takehighest({}) {b}: {b}", .{ count, source, ret });
     return ret;
 }
 
-inline fn highestStraight(nranks: u8, ranks_mask: u16) ?u16 {
+fn keepLowest5(ranks: u13) u13 {
+    return switch (@popCount(ranks) - 5) {
+        0, 1, 2, 3 => |n| dropLowest2(ranks, n),
+        else => unreachable,
+    };
+}
+
+inline fn highestStraight(nranks: u8, ranks_mask: u16) ?u8 {
     var ranks = ranks_mask;
     ranks <<= 1;
     ranks |= ranks_mask >> @truncate(nranks - 1);
@@ -694,15 +715,15 @@ inline fn highestStraight(nranks: u8, ranks_mask: u16) ?u16 {
         (ranks >> 1) & (ranks >> 2) &
         (ranks >> 3) & (ranks >> 4); // non zero for contiguous straights.
     const hibit = 15 -% @clz(startbit);
-    const ret: [2]?u16 = .{ hibit, null };
+    const ret: [2]?u8 = .{ hibit, null };
     // util.trace(@src(),
     //     \\ranks0   {b:0>14}
     //     \\ranks1   {b:0>14}
     //     \\startbit {b:0>14}
-    //     \\ret      {?b:0>14}
+    //     \\ret      {}
     //     \\
     //     \\
-    // , .{ ranks_mask, ranks, startbit, ret[0] });
+    // , .{ ranks_mask, ranks, startbit, ret });
     return ret[@intFromBool(startbit == 0)];
 }
 
