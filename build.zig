@@ -51,17 +51,12 @@ pub fn build(b: *std.Build) !void {
     phe_lib.root_module.addCSourceFile(.{ .file = phe_dep.path("cpp/src/tables_plo4.c") });
     phe_lib.root_module.addIncludePath(phe_dep.path("cpp/src"));
 
-    const phe_zig_dep = b.dependency("phe_zig", .{ .target = target, .optimize = optimize });
-
     var tests = b.addTest(.{
         .root_module = b.createModule(.{
             .root_source_file = b.path("src/evaluator.zig"),
             .target = target,
             .optimize = optimize,
-            .imports = &.{
-                .{ .name = "phe", .module = phe_zig_dep.module("phe") },
-                .{ .name = "build-options", .module = options_mod },
-            },
+            .imports = &.{.{ .name = "build-options", .module = options_mod }},
         }),
     });
     tests.filters = if (b.option([]const u8, "test-filter", "test filter")) |f| b.dupeStrings(&.{f}) else &.{};
@@ -69,8 +64,7 @@ pub fn build(b: *std.Build) !void {
     const testsrun = b.addRunArtifact(tests);
     testsrun.has_side_effects = true;
     teststep.dependOn(&testsrun.step);
-
-    b.installArtifact(tests);
+    teststep.dependOn(&b.addInstallArtifact(tests, .{}).step);
 
     const bench = b.addExecutable(.{
         .name = "bench",
@@ -80,24 +74,14 @@ pub fn build(b: *std.Build) !void {
             .optimize = optimize,
             .imports = &.{
                 .{ .name = "poker_eval", .module = root_mod },
-                .{ .name = "phe", .module = phe_zig_dep.module("phe") },
                 .{ .name = "build-options", .module = options_mod },
             },
             .strip = strip,
         }),
     });
     bench.root_module.linkLibrary(phe_lib);
-    const benchstep = b.step("bench", "Run a benchmark");
-    const benchrun = b.addRunArtifact(bench);
-    benchrun.has_side_effects = true;
-    benchstep.dependOn(&benchrun.step);
-    b.installArtifact(bench);
-
-    const exe_check = b.addExecutable(.{ .name = "check", .root_module = root_mod });
-    const check = b.step("check", "Check everything compiles");
-    check.dependOn(&exe_check.step);
-    check.dependOn(&tests.step);
-    check.dependOn(&bench.step);
+    const benchstep = b.step("bench", "Compile benchmark");
+    benchstep.dependOn(&b.addInstallArtifact(bench, .{}).step);
 
     const eval_exe = b.addExecutable(.{
         .name = "poker-eval",
@@ -108,9 +92,18 @@ pub fn build(b: *std.Build) !void {
             .imports = &.{.{ .name = "poker_eval", .module = root_mod }},
         }),
     });
-    b.installArtifact(eval_exe);
     const run_eval = b.step("run", "Run eval");
-    run_eval.dependOn(&eval_exe.step);
+    const evalrun = b.addRunArtifact(eval_exe);
+    evalrun.addPassthruArgs();
+    run_eval.dependOn(&evalrun.step);
+    run_eval.dependOn(&b.addInstallArtifact(eval_exe, .{}).step);
+
+    const exe_check = b.addExecutable(.{ .name = "check", .root_module = root_mod });
+    const check = b.step("check", "Check everything compiles");
+    check.dependOn(&exe_check.step);
+    check.dependOn(&tests.step);
+    check.dependOn(&bench.step);
+    check.dependOn(&eval_exe.step);
 
     // const wasm_lib = b.addExecutable(.{
     //     .name = "poker-evaluator",

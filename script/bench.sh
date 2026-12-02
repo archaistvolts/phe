@@ -10,10 +10,10 @@ target2="${target:-poker_eval}"
 
 runBench() {
 
-    zig build --release=$release -Dbench-variant=$variant -Dstrip=$strip -Dbench-target=$target1
+    zig build bench --release=$release -Dbench-variant=$variant -Dstrip=$strip -Dbench-target=$target1
     cp zig-out/bin/bench zig-out/bin/bench-$target1-$variant-$release
 
-    zig build --release=$release -Dbench-variant=$variant -Dstrip=$strip -Dbench-target=$target2
+    zig build bench --release=$release -Dbench-variant=$variant -Dstrip=$strip -Dbench-target=$target2
     cp zig-out/bin/bench zig-out/bin/bench-$target2-$variant-$release
 
 
