@@ -80,7 +80,7 @@ pub fn build(b: *std.Build) !void {
         }),
     });
     bench.root_module.linkLibrary(phe_lib);
-    const benchstep = b.step("bench", "Compile benchmark");
+    const benchstep = b.step("bench", "Install benchmark");
     benchstep.dependOn(&b.addInstallArtifact(bench, .{}).step);
 
     const eval_exe = b.addExecutable(.{
@@ -92,11 +92,8 @@ pub fn build(b: *std.Build) !void {
             .imports = &.{.{ .name = "poker_eval", .module = root_mod }},
         }),
     });
-    const run_eval = b.step("run", "Run eval");
-    const evalrun = b.addRunArtifact(eval_exe);
-    evalrun.addPassthruArgs();
-    run_eval.dependOn(&evalrun.step);
-    run_eval.dependOn(&b.addInstallArtifact(eval_exe, .{}).step);
+    const evalstep = b.step("eval", "Install eval");
+    evalstep.dependOn(&b.addInstallArtifact(eval_exe, .{}).step);
 
     const exe_check = b.addExecutable(.{ .name = "check", .root_module = root_mod });
     const check = b.step("check", "Check everything compiles");
