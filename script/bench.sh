@@ -25,6 +25,7 @@ runBench() {
 runBench2() {
     # echo "$target-$variant-$release"
     zig build bench -Dverbose -Dbench-variant=$variant --release=$release -Dstrip=$strip -Dbench-target=$target2
+    zig-out/bin/bench
 }
 
 bench="${bench:-1}"
@@ -36,6 +37,10 @@ run() {
         runBench2
     fi
 }
+# release=safe variant=high5 run
+# release=safe variant=high7 run
+# release=off variant=high5 run
+# release=off variant=high7 run
 release=small variant=high5 run
 release=small variant=high7 run
 release=fast  variant=high5 run

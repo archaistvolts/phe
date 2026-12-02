@@ -6,10 +6,6 @@
             .url = "git+https://github.com/HenryRLee/PokerHandEvaluator#5203d0fc8f5e06533acad542871eed5a07696623",
             .hash = "N-V-__8AAMW6xiBYRJAuinUqgg37jRolZcO1ludV3GvaKqBP",
         },
-        .phe_zig = .{
-            .url = "git+https://github.com/archaistvolts/phe#c4a8324d6338381a70f76514ff16fedad89cd0ab",
-            .hash = "phe-0.16.0-vJkwFK59DQDc0y3-XMXyj6QApt1gPSQisxRiM7OG_Fgw",
-        },
     },
     .paths = .{""},
     .fingerprint = 0x5ad9eca2bf9b4d69,

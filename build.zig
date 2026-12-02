@@ -3,8 +3,6 @@ const ev = @import("src/evaluator.zig");
 const BenchTarget = enum {
     /// HenryRLee/PokerHandEvaluator
     phe_c,
-    /// archaistvolts/phe original
-    phe_z,
     /// archaistvolts/poker_eval
     poker_eval,
     /// archaistvolts/poker_eval including parsing
