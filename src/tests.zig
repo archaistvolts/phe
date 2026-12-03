@@ -1,4 +1,4 @@
-test "high" {
+test "high cases" {
     const hi_seven = "2h3s4c5c7d";
     const hi_ace = "AhJsQcKc9d";
     const pr = "2h2s4c5c7d";
@@ -92,12 +92,12 @@ test "high" {
     try checkRankOrder(.high5, straight_wheel, straight, "", .lt);
 }
 
-test "high 8" {
+test "high 8 cases" {
     try testing.expectEqual(.full_house, ev.evaluateHand(.high, "8cQsAdAhQcQdAcKh").category);
     try testing.expectEqual(.straight_flush, ev.evaluateHand(.high, "5h6h7h8h9h9c9d9s").category); // 4 kind and straight flush
 }
 
-test "short" {
+test "short cases" {
     try testing.expectEqual(.high_card_short, ev.evaluateHand(.short, &makeNonFlush("6789J")).category);
     try checkRankOrder(.short5, &makeNonFlush("66677"), &makeFlush("6789J"), "", .lt);
     try checkRankOrder(.short7, "Ks9hQdJd9sAc8c", "9cAd8h9d7d6hJc", "", .lt);
@@ -114,7 +114,7 @@ test "short" {
     try testing.expectEqual(.flush_short, ev.evaluateHand(.short, "KcQh7cQc7dQd6c8c").category);
 }
 
-test "low" {
+test "low cases" {
     try checkRankOrder(.low7, &makeNonFlush("2455566"), &makeNonFlush("A223334"), "", .lt); // 55:246 < 22:A34
     try checkRankOrder(.low7, "4h5d6s5s2h5c6h", "3s3d4cAs2s3h2d", "", .lt); // 555:66 < 333:22
     try checkRankOrder(.low7, "7c8c9d6cTcTd5s", "4c8h7d2h3cJs5d", "", .lt);
@@ -129,6 +129,7 @@ test "low" {
     try testing.expectEqual(.two_pair_low, ev.evaluateHand(.low, "Kh4h4dKsTd4c").category);
     try checkRankOrder(.low6, "Kh4h4dKsTd4c", "8c9s2c9c9h2d", "", .lt);
     try testing.expectEqual(.three_kind_low, ev.evaluateHand(.low, "Qs6sAcAhAdAs").category);
+    try checkRankOrder(.low6, "9s3h9d5s5h5c", "AhQcQdAc7c7d", "", .lt);
 }
 
 test "low validate" {
@@ -157,7 +158,6 @@ test "low validate" {
 }
 
 test "omaha" {
-    if (true) return error.SkipZigTest;
     // omaha 9 card with board
     const ajq23_b = "AhJsQc2c3c";
     const oh1 = "AcTc9d9h";
@@ -169,14 +169,18 @@ test "omaha" {
     const oh5 = "KcQh9d9h";
     const two_pr_b = "AcAd9h9d9s";
     const lo_b = "2c3d4s5c7h";
+    _ = lo_b;
     const lo_b2 = "2c3d7sTcKh";
+    _ = lo_b2;
     const oh6 = "AhJcQdTh";
     const oh7 = "2d3h8d9h";
     _ = oh7;
     const oh8 = "AsKh2sKd";
     _ = oh8;
     const oh9 = "AsKh4sKd";
+    _ = oh9;
     const oh10 = "AsKh5sKd";
+    _ = oh10;
     const oh_b1 = "8hTs9c9h3s";
     _ = oh_b1;
     const oh11 = "4h6d9sJc";
@@ -190,16 +194,24 @@ test "omaha" {
     try isRankClassOh(.two_pair, oh4, four_flush_b);
     try isRankClassOh(.one_pair, oh5, five_flush_b);
     try isRankClassOh(.three_kind, oh6, two_pr_b);
+    try isRankClassOh(.straight, "6cQc7c8s", "3d4s5s9s9h");
+    try isRankClassOh(.two_pair, "JcThKs7d", "6dQdAdQs7h");
 
     // omaha lo tests
-    try islessRkOmaha(oh10, oh9, lo_b2, .lo);
-    try islessRkOmaha(oh6, oh10, lo_b2, .lo);
-    try islessRkOmaha(oh6, oh10, lo_b, .lo);
+    // try islessRkOmaha(oh10, oh9, lo_b2, .lo);
+    // try islessRkOmaha(oh6, oh10, lo_b2, .lo);
+    // try islessRkOmaha(oh6, oh10, lo_b, .lo);
     // try isRankClassOh(.two_pair, oh7, lo_b);
     // try isRankClassOh(.two_pair, oh8, lo_b);
 }
 
-fn checkRankOrder(comptime V: ev.Variant, comptime l: []const u8, comptime r: []const u8, comptime b: []const u8, order: std.math.Order) !void {
+fn checkRankOrder(
+    comptime V: ev.Variant,
+    comptime l: []const u8,
+    comptime r: []const u8,
+    comptime b: []const u8,
+    order: std.math.Order,
+) !void {
     const lhand = b ++ l;
     const rhand = b ++ r;
     comptime assert(lhand.len == rhand.len);
@@ -222,30 +234,25 @@ fn islessRkOmaha(
     comptime board: []const u8,
     comptime hilo: enum { hi, lo },
 ) !void {
-    const lr = ev.evaluateOmahaHand(board ++ l);
-    const hr = ev.evaluateOmahaHand(board ++ h);
-    if (hilo == .hi and lr.value < hr.value) {
-        const ld = lr.category().describe();
-        const hd = lr.category().describe();
+    const lr = ev.evaluateHandOmaha(board ++ l);
+    const hr = ev.evaluateHandOmaha(board ++ h);
+    if (hilo == .hi and lr.toInt() > hr.toInt()) {
         std.debug.print(
-            "{s} {} {s} should lose to {s} {} {s} board {s}",
-            .{ l, lr, ld, h, hr, hd, board },
+            "{s} {f} should lose to {s} {f} board {s}\n",
+            .{ l, lr, h, hr, board },
         );
-    } else if (hilo == .lo and lr.value < lr.value) {
-        const ld = lr.category().describe();
-        const hd = hr.category().describe();
+        return error.Unexpected;
+    } else if (hilo == .lo and lr.toInt() < lr.toInt()) {
         std.debug.print(
-            "{s} {} {s} should lose to {s} {} {s} board {s}",
-            .{ l, lr, ld, h, hr, hd, board },
+            "{s} {f} should lose to {s} {f} board {s}\n",
+            .{ l, lr, h, hr, board },
         );
+        return error.Unexpected;
     }
 }
 
-fn isRankClassOh(c: Rank.Category, comptime h: []const u8, comptime board: []const u8) !void {
-    _ = c;
-    _ = h;
-    _ = board;
-    unreachable;
+fn isRankClassOh(c: ev.Category, comptime h: []const u8, comptime board: []const u8) !void {
+    try testing.expectEqual(c, ev.evaluateHandOmaha(h ++ board).category);
 }
 
 inline fn makeFlush(comptime ascii_ranks: []const u8) [ascii_ranks.len * 2]u8 {

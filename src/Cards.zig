@@ -1,9 +1,9 @@
 //! Suit major, rank minor with 16 bit aligned ranks.
 //!
 //! ```
-//!64              48              32              16               0
-//!     6    .    5    .    4    .    3    .    2    .    1    .    0
-//!  ---sssssssssssss---hhhhhhhhhhhhh---ddddddddddddd---ccccccccccccc
+//! 64              48              32              16               0
+//!      6    .    5    .    4    .    3    .    2    .    1    .    0
+//!   ---sssssssssssss---hhhhhhhhhhhhh---ddddddddddddd---ccccccccccccc
 //! ```
 
 hand: u64,
@@ -15,16 +15,21 @@ pub fn init(kind: ev.Variant.Kind, cards: u64) Cards {
     return .{ .hand = cards, .kind = kind };
 }
 
+/// ids are assumed packed [0,52).
 pub fn fromIds(kind: ev.Variant.Kind, ids: []const u8) Cards {
-    var cards: u64 = 0;
-    for (ids) |id| {
-        assert(id < kind.nRanks() * 4);
-        cards |= @as(u64, 1) << @intCast(id);
-    }
-    return init(kind, convertPackedMask(kind.nRanks(), cards));
+    return init(kind, convertPackedMask(kind.nRanks(), fromIdsAny(kind, ids)));
 }
 
-/// cards are packed without padding to 16 bits.
+/// ids may be packed [0,52) or padded [0,64) with suits starting at multiples of 16.
+pub fn fromIdsAny(kind: ev.Variant.Kind, ids: []const u8) Cards {
+    var cards: u64 = 0;
+    for (ids) |id| {
+        cards |= @as(u64, 1) << @intCast(id);
+    }
+    return init(kind, cards);
+}
+
+/// packed_cards are not padded to 16 bits.
 pub fn toIds(packed_cards: u64, ids: []u8) !void {
     const bits = std.bit_set.Integer(64){ .mask = packed_cards };
     var iter = bits.iterator(.{});
@@ -45,64 +50,63 @@ pub fn convertPackedMask(nranks: u8, packed_mask: u64) u64 {
     }
 }
 
+const LUT_LEN = 't' - '2' + 1;
+// ranks range from 0 to 13 and suits start from 16.
+const ranks_suits_lut: [LUT_LEN]u8 = table: {
+    var table: [LUT_LEN]u8 = @splat(255);
+    for (ev.Cards.rank_names_high[0], 0..) |c, i|
+        table[c - '2'] = i;
+    for (ev.Cards.rank_names_high[1], 0..) |c, i|
+        table[c - '2'] = i;
+    for (ev.Cards.suit_names[0], 1..) |c, i|
+        table[c - '2'] = i * 16;
+    for (ev.Cards.suit_names[1], 1..) |c, i|
+        table[c - '2'] = i * 16;
+    break :table table;
+};
+const ranks_suits_lut_short: [LUT_LEN]u8 = table: {
+    var table: [LUT_LEN]u8 = @splat(255);
+    for (ev.Cards.rank_names_short[0], 0..) |c, i|
+        table[c - '2'] = i;
+    for (ev.Cards.rank_names_short[1], 0..) |c, i|
+        table[c - '2'] = i;
+    for (ev.Cards.suit_names[0], 1..) |c, i|
+        table[c - '2'] = i * 16;
+    for (ev.Cards.suit_names[1], 1..) |c, i|
+        table[c - '2'] = i * 16;
+    break :table table;
+};
+const ranks_suits_lut_low: [LUT_LEN]u8 = table: {
+    var table: [LUT_LEN]u8 = @splat(255);
+    for (ev.Cards.rank_names_low[0], 0..) |c, i|
+        table[c - '2'] = i;
+    for (ev.Cards.rank_names_low[1], 0..) |c, i|
+        table[c - '2'] = i;
+    for (ev.Cards.suit_names[0], 1..) |c, i|
+        table[c - '2'] = i * 16;
+    for (ev.Cards.suit_names[1], 1..) |c, i|
+        table[c - '2'] = i * 16;
+    break :table table;
+};
+
 /// Convert text such as 'AcAs...' to a 64 bit mask which may be passed to
 /// evaluateCards.
 ///
 /// Invalid names are skipped. Valid names must start at even byte offsets.
 pub fn parse(kind: ev.Variant.Kind, text: []const u8) Cards {
-    const LEN = 't' - '2' + 1;
-    comptime assert(LEN == 67);
-    // ranks range from 0 to 13 and suits start from 16.
-    const ranks_suits_lut: [LEN]u8 = comptime blk: {
-        var table: [LEN]u8 = @splat(255);
-        for (ev.Cards.rank_names_high[0], 0..) |c, i|
-            table[c - '2'] = i;
-        for (ev.Cards.rank_names_high[1], 0..) |c, i|
-            table[c - '2'] = i;
-        for (ev.Cards.suit_names[0], 1..) |c, i|
-            table[c - '2'] = i * 16;
-        for (ev.Cards.suit_names[1], 1..) |c, i|
-            table[c - '2'] = i * 16;
-        break :blk table;
-    };
-    const ranks_suits_lut_short: [LEN]u8 = comptime blk: {
-        var table: [LEN]u8 = @splat(255);
-        for (ev.Cards.rank_names_short[0], 0..) |c, i|
-            table[c - '2'] = i;
-        for (ev.Cards.rank_names_short[1], 0..) |c, i|
-            table[c - '2'] = i;
-        for (ev.Cards.suit_names[0], 1..) |c, i|
-            table[c - '2'] = i * 16;
-        for (ev.Cards.suit_names[1], 1..) |c, i|
-            table[c - '2'] = i * 16;
-        break :blk table;
-    };
-    const ranks_suits_lut_low: [LEN]u8 = comptime blk: {
-        var table: [LEN]u8 = @splat(255);
-        for (ev.Cards.rank_names_low[0], 0..) |c, i|
-            table[c - '2'] = i;
-        for (ev.Cards.rank_names_low[1], 0..) |c, i|
-            table[c - '2'] = i;
-        for (ev.Cards.suit_names[0], 1..) |c, i|
-            table[c - '2'] = i * 16;
-        for (ev.Cards.suit_names[1], 1..) |c, i|
-            table[c - '2'] = i * 16;
-        break :blk table;
-    };
-
     var mask: u64 = 0;
-    const lut = ([_]*const [LEN]u8{
+    const lut = ([_]*const [LUT_LEN]u8{
         &ranks_suits_lut,
         &ranks_suits_lut_short,
         &ranks_suits_lut_low,
-    })[@backingInt(kind)];
+    })[@backingInt(kind) - @as(u8, 3) * @intFromBool(kind == .omaha)];
     const nranks = kind.nRanks();
     for (std.mem.bytesAsSlice([2]u8, text)) |pair| {
         const rc = pair[0] -% '2';
         const sc = pair[1] -% '2';
-        const rank = lut[rc % LEN];
-        const suit = lut[sc % LEN] -% 16; // suits start at 16
-        const ok = @max(rc, sc) < LEN and rank < nranks and suit < 49;
+        const rank = lut[rc % LUT_LEN];
+        const suit = lut[sc % LUT_LEN] -% 16; // suits start at 16
+        const ok = @max(rc, sc) < LUT_LEN and rank < nranks and suit < 49;
         mask |= @as(u64, @intFromBool(ok)) << @truncate(rank +% suit);
         // std.debug.print("'{s}', rc,sc {},{} rank,suit {},{} ok {} mask {b}\n", .{ pair, rc, sc, rank, suit, ok, mask });
     }
@@ -127,6 +131,32 @@ test parse {
     try testing.expectEqual(0, parse(.high, "\rc??????????????").hand);
     try testing.expectEqual(0, parse(.high, "0c??????????????").hand);
     try testing.expectEqual(0, parse(.high, "\x00\x00??????????????").hand);
+}
+
+/// Convert text such as 'AcAs...' to ids. Caller must ensure ids have enough
+/// room for text.  Returns the number of valid ids parsed.
+///
+/// Invalid names are skipped. Valid names must start at even byte offsets.
+pub fn parseIds(kind: ev.Variant.Kind, text: []const u8, ids: []u8) usize {
+    const lut = ([_]*const [LUT_LEN]u8{
+        &ranks_suits_lut,
+        &ranks_suits_lut_short,
+        &ranks_suits_lut_low,
+    })[@backingInt(kind)];
+    const nranks = kind.nRanks();
+    const pairs = std.mem.bytesAsSlice([2]u8, text);
+    var id = ids[0..pairs.len];
+    for (pairs) |pair| {
+        const rc = pair[0] -% '2';
+        const sc = pair[1] -% '2';
+        const rank = lut[rc % LUT_LEN];
+        const suit = lut[sc % LUT_LEN] -% 16; // suits start at 16
+        const ok = @max(rc, sc) < LUT_LEN and rank < nranks and suit < 49;
+        id[0] = rank +% suit;
+        id = id[@intFromBool(ok)..];
+        // std.debug.print("'{s}', rc,sc {},{} rank,suit {},{} ok {}\n", .{ pair, rc, sc, rank, suit, ok });
+    }
+    return ids.len - id.len;
 }
 
 const one_rank_mask: u64 = 0b0000000000000001000000000000000100000000000000010000000000000001;

@@ -4,7 +4,7 @@ import random
 import subprocess
 from itertools import combinations
 from turtle import mainloop
-
+from datetime import datetime
 from pokerkit import (
     StandardHighHand,
     RegularLowHand,
@@ -15,7 +15,8 @@ from pokerkit.hands import ShortDeckHoldemHand
 
 BIN = "./zig-out/bin/poker-eval"
 TRIALS = 1_000_000
-rng = random.Random(12345)
+
+rng = random.Random(datetime.now().timestamp())
 
 RANKS = "23456789TJQKA"
 RANKS_SHORT = "6789TJQKA"
@@ -103,10 +104,10 @@ def test_omaha(mode):
     else:
         assert(False)
 
-    check(mode, refa, refb, holea, holeb, board)
+    check(mode, refa, refb, "".join(holea) + "".join(board), "".join(holeb) + "".join(board))
 
 for i in range(TRIALS):
-    game = rng.choice(("high", "low", "short",)) # "omaha", "omaha8"))
+    game = rng.choice(("high", "low", "short", "omaha")) # "omaha8"))
     if i % 1000 == 0: print(f"{i}")
 
     if game == "high":
@@ -115,8 +116,11 @@ for i in range(TRIALS):
         test_cards("low", RegularLowHand, rng.randint(5, 8))
     elif game == "short":
         test_cards("short", ShortDeckHoldemHand, rng.randint(5, 8))
+    elif game == "omaha":
+        test_omaha("omaha")
     else:
         assert(False) # test_omaha(game)
+
 
 
 print(f"Passed {TRIALS} random comparisons.")
