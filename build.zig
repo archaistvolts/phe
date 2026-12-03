@@ -58,7 +58,7 @@ pub fn build(b: *std.Build) !void {
         }),
     });
     tests.filters = if (b.option([]const u8, "test-filter", "test filter")) |f| b.dupeStrings(&.{f}) else &.{};
-    const teststep = b.step("test", "Run library tests");
+    const teststep = b.step("test", "Run and install library tests");
     const testsrun = b.addRunArtifact(tests);
     testsrun.has_side_effects = true;
     teststep.dependOn(&testsrun.step);
