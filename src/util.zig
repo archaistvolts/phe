@@ -1,141 +1,3 @@
-// pub fn comb5(lo: u8, hi: u8, ch: *std.event.Channel(?[5]u8)) void {
-//     var a: u8 = lo;
-//     while (a < hi - 4) : (a += 1) {
-//         var b: u8 = a + 1;
-//         while (b < hi - 3) : (b += 1) {
-//             var c: u8 = b + 1;
-//             while (c < hi - 2) : (c += 1) {
-//                 var d: u8 = c + 1;
-//                 while (d < hi - 1) : (d += 1) {
-//                     var e: u8 = d + 1;
-//                     while (e < hi) : (e += 1) {
-//                         ch.put([5]u8{ a, b, c, d, e });
-//                     }
-//                 }
-//             }
-//         }
-//     }
-//     ch.put(null);
-// }
-
-// pub fn comb7(lo: u8, hi: u8, ch: *std.event.Channel(?[7]u8)) void {
-//     var y: u8 = lo;
-//     while (y < hi - 6) : (y += 1) {
-//         var z: u8 = y + 1;
-//         while (z < hi - 5) : (z += 1) {
-//             var a: u8 = z + 1;
-//             while (a < hi - 4) : (a += 1) {
-//                 var b: u8 = a + 1;
-//                 while (b < hi - 3) : (b += 1) {
-//                     var c: u8 = b + 1;
-//                     while (c < hi - 2) : (c += 1) {
-//                         var d: u8 = c + 1;
-//                         while (d < hi - 1) : (d += 1) {
-//                             var e: u8 = d + 1;
-//                             while (e < hi) : (e += 1) {
-//                                 ch.put([7]u8{ y, z, a, b, c, d, e });
-//                             }
-//                         }
-//                     }
-//                 }
-//             }
-//         }
-//     }
-//     ch.put(null);
-// }
-
-// test "sanity" {
-//     var ch: std.event.Channel(?[5]u8) = undefined;
-//     ch.init(&[_]?[5]u8{});
-//     _ = async comb5(0, 36, &ch);
-//     var i: u32 = 0;
-//     var combs_set = std.AutoHashMap([5]u8, void).init(std.heap.page_allocator);
-//     while (ch.get()) |comb| : (i += 1) {
-//         const dupe = try std.heap.page_allocator.create([5]u8);
-//         for (comb) |e, j| dupe[j] = e;
-//         _ = try combs_set.put(dupe.*, {});
-//     }
-//     std.testing.expectEqual(i, 376992);
-//     std.testing.expectEqual(combs_set.count(), 376992);
-
-//     const combs75 = [_][5]u8{
-//         .{ 0, 1, 2, 3, 4 },
-//         .{ 0, 1, 2, 3, 5 },
-//         .{ 0, 1, 2, 3, 6 },
-//         .{ 0, 1, 2, 4, 5 },
-//         .{ 0, 1, 2, 4, 6 },
-//         .{ 0, 1, 2, 5, 6 },
-//         .{ 0, 1, 3, 4, 5 },
-//         .{ 0, 1, 3, 4, 6 },
-//         .{ 0, 1, 3, 5, 6 },
-//         .{ 0, 1, 4, 5, 6 },
-//         .{ 0, 2, 3, 4, 5 },
-//         .{ 0, 2, 3, 4, 6 },
-//         .{ 0, 2, 3, 5, 6 },
-//         .{ 0, 2, 4, 5, 6 },
-//         .{ 0, 3, 4, 5, 6 },
-//         .{ 1, 2, 3, 4, 5 },
-//         .{ 1, 2, 3, 4, 6 },
-//         .{ 1, 2, 3, 5, 6 },
-//         .{ 1, 2, 4, 5, 6 },
-//         .{ 1, 3, 4, 5, 6 },
-//         .{ 2, 3, 4, 5, 6 },
-//     };
-
-//     ch.init(&[_]?[5]u8{});
-//     _ = async comb5(0, 7, &ch);
-//     i = 0;
-//     while (ch.get()) |comb| : (i += 1) {
-//         std.testing.expectEqualSlices(u8, &comb, &combs75[i]);
-//     }
-//     std.testing.expectEqual(i, combs75.len);
-// }
-
-// cb return true to continue, false to halt
-pub fn comb5Cb(lo: u8, hi: u8, comptime cb: anytype, ctx: anytype) !void {
-    var a: u8 = lo;
-    while (a < hi - 4) : (a += 1) {
-        var b: u8 = a + 1;
-        while (b < hi - 3) : (b += 1) {
-            var c: u8 = b + 1;
-            while (c < hi - 2) : (c += 1) {
-                var d: u8 = c + 1;
-                while (d < hi - 1) : (d += 1) {
-                    var e: u8 = d + 1;
-                    while (e < hi) : (e += 1) {
-                        if (!try cb([5]u8{ a, b, c, d, e }, ctx)) return;
-                    }
-                }
-            }
-        }
-    }
-}
-
-pub fn comb7Cb(lo: u8, hi: u8, comptime cb: anytype, ctx: anytype) !void {
-    var y: u8 = lo;
-    while (y < hi - 6) : (y += 1) {
-        var z: u8 = y + 1;
-        while (z < hi - 5) : (z += 1) {
-            var a: u8 = z + 1;
-            while (a < hi - 4) : (a += 1) {
-                var b: u8 = a + 1;
-                while (b < hi - 3) : (b += 1) {
-                    var c: u8 = b + 1;
-                    while (c < hi - 2) : (c += 1) {
-                        var d: u8 = c + 1;
-                        while (d < hi - 1) : (d += 1) {
-                            var e: u8 = d + 1;
-                            while (e < hi) : (e += 1) {
-                                if (!try cb([7]u8{ y, z, a, b, c, d, e }, ctx)) return;
-                            }
-                        }
-                    }
-                }
-            }
-        }
-    }
-}
-
 pub fn trace(src: std.builtin.SourceLocation, comptime fmt: []const u8, args: anytype) void {
     _ = src;
     if (!@inComptime()) {
@@ -156,4 +18,110 @@ pub fn trace(src: std.builtin.SourceLocation, comptime fmt: []const u8, args: an
     }
 }
 
+/// fast. prefer over other variants below.
+pub fn dropLowest(source: anytype, count: comptime_int) @TypeOf(source) {
+    var ret = source;
+    inline for (0..count) |_|
+        ret &= ret - 1;
+    return ret;
+}
+
+pub fn dropLowest2(source: anytype, count: u8) @TypeOf(source) {
+    var ret = source;
+    for (0..count) |_|
+        ret &= ret - 1;
+    return ret;
+}
+
+pub fn dropHighest(source: anytype, count: u2) @TypeOf(source) {
+    return switch (count) {
+        0 => source,
+        1 => source ^ keepHighest(source, 1),
+        2 => source ^ keepHighest(source, 2),
+        3 => source ^ keepHighest(source, 3),
+    };
+}
+
+pub fn keepLowest(source: anytype, count: comptime_int) @TypeOf(source) {
+    return source ^ dropLowest(source, count);
+}
+
+const keep_highest_masks = [_]u13{
+    0b0111111111111,
+    0b0011111111111,
+    0b0001111111111,
+    0b0000111111111,
+    0b0000011111111,
+    0b0000001111111,
+    0b0000000111111,
+    0b0000000011111,
+    0b0000000001111,
+    0b0000000000111,
+    0b0000000000011,
+    0b0000000000001,
+    0b0000000000000,
+};
+
+/// the highest count set bits from mask
+pub fn keepHighest(mask: u13, count: comptime_int) u13 {
+    var rem = mask;
+    inline for (0..count) |_| {
+        rem &= keep_highest_masks[@clz(rem)];
+    }
+    return mask ^ rem;
+}
+
+pub fn keepHighest5(ranks: u13) u13 {
+    return switch (@popCount(ranks) - 5) {
+        0 => ranks,
+        1 => dropLowest(ranks, 1),
+        2 => dropLowest(ranks, 2),
+        else => unreachable,
+    };
+}
+
+pub fn lastTrue(vec: anytype) ?u8 {
+    const len = @typeInfo(@TypeOf(vec)).vector.len;
+    const i: @Int(.unsigned, len) = @bitCast(vec);
+    if (i == 0)
+        return null;
+
+    const all_zeroes: @Vector(len, u8) = @splat(0);
+    const indices = @select(u8, vec, simd.iota(u8, len), all_zeroes);
+    return @reduce(.Max, indices);
+}
+
+const hs_masks13: [10]u16 = .{
+    0b1000000001111,
+    0b11111,
+    0b111110,
+    0b1111100,
+    0b11111000,
+    0b111110000,
+    0b1111100000,
+    0b11111000000,
+    0b111110000000,
+    0b1111100000000,
+};
+
+const hs_masks9: [6]u16 = .{
+    0b100001111,
+    0b11111,
+    0b111110,
+    0b1111100,
+    0b11111000,
+    0b111110000,
+};
+
+pub fn highestStraight(nranks: comptime_int, ranks_mask: u16) ?u8 {
+    const u16x10 = @Vector(10, u16);
+    const u16x6 = @Vector(6, u16);
+    return switch (nranks) {
+        13 => lastTrue((hs_masks13 & @as(u16x10, @splat(ranks_mask))) == hs_masks13),
+        9 => lastTrue((hs_masks9 & @as(u16x6, @splat(ranks_mask))) == hs_masks9),
+        else => unreachable,
+    };
+}
+
 const std = @import("std");
+const simd = std.simd;

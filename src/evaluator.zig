@@ -565,10 +565,9 @@ fn evaluateCardsHigh5(nranks: comptime_int, cards: u64) Rank {
         (a_or_b & c_or_d);
 
     if (pairplus == 0) { // no pairs
-        const flushidx = simd.firstTrue(@popCount(suits) >= @as(u16x4, @splat(5)));
-        if (flushidx != null) {
+        if (simd.firstTrue(@popCount(suits) >= @as(u16x4, @splat(5)))) |flushidx| {
             @branchHint(.unlikely);
-            const flush = @as([4]u13, suits)[flushidx.?];
+            const flush = @as([4]u13, suits)[flushidx];
             if (highestStraight(nranks, flush)) |straight| {
                 @branchHint(.unlikely);
                 return .init(.straight_flush, 0, straight);
@@ -579,7 +578,6 @@ fn evaluateCardsHigh5(nranks: comptime_int, cards: u64) Rank {
         if (highestStraight(nranks, ranks)) |straight| {
             return .init(.straight, 0, straight);
         }
-
         return .init(.high_card, 0, ranks);
     }
 
@@ -589,17 +587,15 @@ fn evaluateCardsHigh5(nranks: comptime_int, cards: u64) Rank {
 
     if (tripplus == 0) {
         const ranks = a_or_b | c_or_d;
-        if (@popCount(pairplus) == 1) {
-            return .init(.one_pair, pairplus, ranks & ~pairplus);
-        } else {
-            @branchHint(.unlikely);
-            return .init(.two_pair, pairplus, ranks & ~pairplus);
-        }
+        return .init(
+            ([2]Category{ .two_pair, .one_pair })[@intFromBool((pairplus & (pairplus -% 1) == 0))],
+            pairplus,
+            ranks & ~pairplus,
+        );
     }
 
     const quads = a_and_b & c_and_d;
     if (quads == 0) {
-        // if (@popCount(ranks) == 3) {
         if (pairplus & (pairplus -% 1) == 0) {
             const ranks = a_or_b | c_or_d;
             return .init(.three_kind, tripplus, ranks & ~tripplus);
@@ -835,18 +831,20 @@ pub fn evaluateCardsLow(V: Variant, cards: u64) Rank {
     const ncards: u5 = @truncate(V.nCards());
     const suits: u13x4 = @intCast(@as(u16x4, @bitCast(cards)));
     assert(@reduce(.Add, @popCount(suits)) == ncards);
-    const ranks: u13 = @intCast(@reduce(.Or, suits));
+
     const a, const b, const c, const d = suits;
+    const a_and_b = a & b;
+    const c_and_d = c & d;
+    const a_or_b = a | b;
+    const c_or_d = c | d;
     var pairplus = // pair or better ranks
-        (a & b) |
-        (c & d) |
-        ((a | b) & (c | d));
+        a_and_b |
+        c_and_d |
+        (a_or_b & c_or_d);
     var tripplus = //   trip or better ranks
-        (a & b & (c | d)) |
-        (c & d & (a | b));
-    var quads = a & b & c & d;
-    var trips = tripplus & ~quads;
-    const pairs = pairplus & ~tripplus;
+        (a_and_b & c_or_d) |
+        (c_and_d & a_or_b);
+    const ranks = a_or_b | c_or_d;
     const nranks = @popCount(ranks);
     if (false) util.trace(@src(),
         \\V                 :{t}
@@ -863,7 +861,7 @@ pub fn evaluateCardsLow(V: Variant, cards: u64) Rank {
         5...8 => .init(.high_card_low, 0, dropHighest(ranks, @truncate(nranks - 5))),
         4 => blk: {
             if (ncards == 5)
-                break :blk .init(.one_pair_low, pairs, ranks)
+                break :blk .init(.one_pair_low, pairplus & ~tripplus, ranks)
             else {
                 pairplus = keepLowest(pairplus, 1);
                 break :blk .init(.one_pair_low, pairplus, keepLowest(ranks & ~pairplus, 3));
@@ -888,6 +886,8 @@ pub fn evaluateCardsLow(V: Variant, cards: u64) Rank {
             }
         },
         2 => blk: {
+            var quads = a_and_b & c_and_d;
+            var trips = tripplus & ~quads;
             if (trips != 0) { // prefer full house
                 trips = keepLowest(trips, 1);
                 const other_pair = pairplus & ~trips;
@@ -907,112 +907,6 @@ pub fn evaluateCardsLow(V: Variant, cards: u64) Rank {
     return ret.highToLow();
 }
 
-/// fast. prefer over other variants below.
-fn dropLowest(source: anytype, count: comptime_int) @TypeOf(source) {
-    var ret = source;
-    inline for (0..count) |_|
-        ret &= ret - 1;
-    return ret;
-}
-
-fn dropLowest2(source: anytype, count: u8) @TypeOf(source) {
-    var ret = source;
-    for (0..count) |_|
-        ret &= ret - 1;
-    return ret;
-}
-
-fn dropHighest(source: anytype, count: u2) @TypeOf(source) {
-    return switch (count) {
-        0 => source,
-        1 => source ^ keepHighest(source, 1),
-        2 => source ^ keepHighest(source, 2),
-        3 => source ^ keepHighest(source, 3),
-    };
-}
-
-fn keepLowest(source: anytype, count: u8) @TypeOf(source) {
-    return source ^ dropLowest2(source, count);
-}
-
-const keep_highest_masks = [_]u13{
-    0b0111111111111,
-    0b0011111111111,
-    0b0001111111111,
-    0b0000111111111,
-    0b0000011111111,
-    0b0000001111111,
-    0b0000000111111,
-    0b0000000011111,
-    0b0000000001111,
-    0b0000000000111,
-    0b0000000000011,
-    0b0000000000001,
-    0b0000000000000,
-};
-
-/// the highest count set bits from mask
-fn keepHighest(mask: u13, count: comptime_int) u13 {
-    var rem = mask;
-    inline for (0..count) |_| {
-        const n = @clz(rem);
-        rem &= keep_highest_masks[n];
-        // util.trace(@src(), "  takehighest {b} {} {b}\n", .{ rem, n, masks[n] });
-    }
-    // util.trace(@src(), "takehighest({}) {b}: {b}\n", .{ count, source, rem });
-    return mask ^ rem;
-}
-
-fn keepHighest5(ranks: u13) u13 {
-    return switch (@popCount(ranks) - 5) {
-        0 => ranks,
-        1 => dropLowest(ranks, 1),
-        2 => dropLowest(ranks, 2),
-        else => unreachable,
-    };
-}
-
-fn keepLowest5(ranks: u13) u13 {
-    return switch (@popCount(ranks) - 5) {
-        0 => ranks,
-        1 => dropHighest(ranks, 1),
-        2 => dropHighest(ranks, 2),
-        else => unreachable,
-    };
-}
-
-inline fn highestStraight(nranks: comptime_int, ranks_mask: u16) if (nranks == 13) ?u4 else ?u3 {
-    switch (nranks) {
-        13 => {
-            const masks: [10]u16 = .{
-                0b1000000001111,
-                0b11111,
-                0b111110,
-                0b1111100,
-                0b11111000,
-                0b111110000,
-                0b1111100000,
-                0b11111000000,
-                0b111110000000,
-                0b1111100000000,
-            };
-            return simd.lastTrue((masks & @as(@Vector(10, u16), @splat(ranks_mask))) == masks);
-        },
-        9 => {
-            const masks: [6]u16 = .{
-                0b100001111,
-                0b11111,
-                0b111110,
-                0b1111100,
-                0b11111000,
-                0b111110000,
-            };
-            return simd.lastTrue((masks & @as(@Vector(6, u16), @splat(ranks_mask))) == masks);
-        },
-        else => unreachable,
-    }
-}
-
 test {
     _ = @import("tests.zig");
     _ = Cards;
@@ -1025,7 +919,14 @@ const simd = std.simd;
 const mem = std.mem;
 const math = std.math;
 const Io = std.Io;
+const testing = std.testing;
 const util = @import("util.zig");
+const highestStraight = util.highestStraight;
+const dropLowest = util.dropLowest;
+const dropLowest2 = util.dropLowest2;
+const dropHighest = util.dropHighest;
+const keepLowest = util.keepLowest;
+const keepHighest = util.keepHighest;
+const keepHighest5 = util.keepHighest5;
 pub const Cards = @import("Cards.zig");
 const CombinationIterator = @import("combinations.zig").CombinationIterator;
-const testing = std.testing;
