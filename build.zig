@@ -4,9 +4,9 @@ const BenchTarget = enum {
     /// HenryRLee/PokerHandEvaluator
     phe_c,
     /// archaistvolts/poker_eval
-    poker_eval,
+    eval,
     /// archaistvolts/poker_eval including parsing
-    poker_eval_parse,
+    @"eval-parse",
 };
 
 pub fn build(b: *std.Build) !void {
@@ -15,7 +15,7 @@ pub fn build(b: *std.Build) !void {
     const options = b.addOptions();
     const options_mod = options.createModule();
     options.addOption(bool, "trace", b.option(bool, "trace", "show debug trace output. default false.") orelse false);
-    const bench_target = b.option(BenchTarget, "bench-target", "which target to bench.  default ev_z.") orelse .poker_eval;
+    const bench_target = b.option(BenchTarget, "bench-target", "which target to bench.  default ev_z.") orelse .eval;
     options.addOption(BenchTarget, "bench_target", bench_target);
     options.addOption(ev.Variant, "bench_variant", b.option(ev.Variant, "bench-variant", "default high7.") orelse .high7);
     options.addOption(bool, "verbose", b.option(bool, "verbose", "print bench timings to stderr. default false.") orelse false);

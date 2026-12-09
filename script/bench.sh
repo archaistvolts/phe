@@ -4,7 +4,7 @@ release="${release:-fast}"
 strip="${strip:-true}"
 variant="${variant:-high7}"
 target1="${target1:-phe_c}"
-target2="${target:-poker_eval}"
+target2="${target:-eval}"
 bench="${bench:-4}"
 
 # set -xe
@@ -29,46 +29,52 @@ runBench2() {
 }
 
 runBench3() {
-    variant=high5  target2=$target1         runBench2
-    variant=high6  target2=$target1         runBench2
-    variant=high7  target2=$target1         runBench2
-    variant=omaha  target2=$target1         runBench2
+    variant=high5  target2=$target1   runBench2
+    variant=high6  target2=$target1   runBench2
+    variant=high7  target2=$target1   runBench2
+    variant=omaha  target2=$target1   runBench2
 
-    variant=high5  target2=poker_eval       runBench2
-    variant=high6  target2=poker_eval       runBench2
-    variant=high7  target2=poker_eval       runBench2
-    variant=high8  target2=poker_eval       runBench2
-    variant=short5 target2=poker_eval       runBench2
-    variant=short6 target2=poker_eval       runBench2
-    variant=short7 target2=poker_eval       runBench2
-    variant=short8 target2=poker_eval       runBench2
-    variant=low5   target2=poker_eval       runBench2
-    variant=low6   target2=poker_eval       runBench2
-    variant=low7   target2=poker_eval       runBench2
-    variant=low8   target2=poker_eval       runBench2
-    variant=omaha  target2=poker_eval       runBench2
-    variant=omaha8 target2=poker_eval       runBench2
+    variant=high5  target2=eval       runBench2
+    variant=high6  target2=eval       runBench2
+    variant=high7  target2=eval       runBench2
+    variant=high8  target2=eval       runBench2
+    variant=short5 target2=eval       runBench2
+    variant=short6 target2=eval       runBench2
+    variant=short7 target2=eval       runBench2
+    variant=short8 target2=eval       runBench2
+    variant=low5   target2=eval       runBench2
+    variant=low6   target2=eval       runBench2
+    variant=low7   target2=eval       runBench2
+    variant=low8   target2=eval       runBench2
+    variant=omaha  target2=eval       runBench2
+    variant=omaha8 target2=eval       runBench2
 
-    variant=high5  target2=poker_eval_parse runBench2
-    variant=high7  target2=poker_eval_parse runBench2
-    variant=short5 target2=poker_eval_parse runBench2
-    variant=short7 target2=poker_eval_parse runBench2
-    variant=low5   target2=poker_eval_parse runBench2
-    variant=low7   target2=poker_eval_parse runBench2
-    variant=omaha  target2=poker_eval_parse runBench2
-    variant=omaha8 target2=poker_eval_parse runBench2
+    variant=high5  target2=eval-parse runBench2
+    variant=high7  target2=eval-parse runBench2
+    variant=short5 target2=eval-parse runBench2
+    variant=short7 target2=eval-parse runBench2
+    variant=low5   target2=eval-parse runBench2
+    variant=low7   target2=eval-parse runBench2
+    variant=omaha  target2=eval-parse runBench2
+    variant=omaha8 target2=eval-parse runBench2
 }
 
 runBench4() {
-    # release=off variant=high5 runBench
-    # release=off variant=high7 runBench
+    # release=off  variant=high5 runBench
+    # release=off  variant=high7 runBench
     # release=safe variant=high5 runBench
     # release=safe variant=high7 runBench
     release=small variant=high5 runBench
     release=small variant=high7 runBench
     release=fast  variant=high5 runBench
     release=fast  variant=high7 runBench
-    release=fast variant=omaha runBench
+    release=fast  variant=omaha runBench
+}
+
+runBench5() {
+    python3 script/bench_csv.py
+    gnuplot testdata/bench.gp
+    xdg-open testdata/bench_results.png &
 }
 
 run() {
@@ -80,6 +86,8 @@ run() {
         runBench3
     elif [ "$bench" = "4" ]; then
         runBench4
+    elif [ "$bench" = "5" ]; then
+        runBench5
     fi
 }
 

@@ -23,7 +23,7 @@ pub fn main(init: std.process.Init) !void {
                 mem.doNotOptimizeAway(phe_c.evaluateNCards(C, R, buf[0..C].*));
             }
         },
-        .poker_eval => {
+        .eval => {
             for (0..NHANDS_TOTAL) |_| {
                 switch (kind) {
                     .high, .short, .low => {
@@ -42,7 +42,7 @@ pub fn main(init: std.process.Init) !void {
                 }
             }
         },
-        .poker_eval_parse => {
+        .@"eval-parse" => {
             for (0..NHANDS_TOTAL) |_| {
                 CombinationIterator(R * 4, C).randomNames(
                     random,
@@ -64,7 +64,7 @@ pub fn main(init: std.process.Init) !void {
                 V,
                 @import("builtin").mode,
                 options.bench_target,
-                if (options.bench_target == .poker_eval_parse) "Parsed and Evaluated" else "Evaluated",
+                if (options.bench_target == .@"eval-parse") "Parsed and Evaluated" else "Evaluated",
                 NHANDS_TOTAL,
                 telapsed,
             },
