@@ -25,8 +25,21 @@ pub fn main(init: std.process.Init) !void {
         },
         .poker_eval => {
             for (0..NHANDS_TOTAL) |_| {
-                const mask = ev.Cards.convertPackedMask(R, CombinationIterator(R * 4, C).randomHandMask(random));
-                mem.doNotOptimizeAway(ev.evaluateCards(V, mask));
+                switch (kind) {
+                    .high, .short, .low => {
+                        const mask = ev.Cards.convertPackedMask(R, CombinationIterator(R * 4, C)
+                            .randomHandMask(random));
+                        mem.doNotOptimizeAway(ev.evaluateCards(V, mask));
+                    },
+                    .omaha => {
+                        CombinationIterator(R * 4, C).randomIds(random, buf[0..9]);
+                        mem.doNotOptimizeAway(ev.evaluateOmahaIdsHigh(buf[0..4].*, buf[4..9].*));
+                    },
+                    .omaha8 => {
+                        CombinationIterator(R * 4, C).randomIds(random, buf[0..9]);
+                        mem.doNotOptimizeAway(ev.evaluateOmahaIdsLow(buf[0..4].*, buf[4..9].*));
+                    },
+                }
             }
         },
         .poker_eval_parse => {
@@ -34,10 +47,10 @@ pub fn main(init: std.process.Init) !void {
                 CombinationIterator(R * 4, C).randomNames(
                     random,
                     buf[0 .. C * 2],
-                    ev.Cards.rank_names[@backingInt(kind)][1],
+                    ev.Cards.rank_names[@backingInt(kind.base())][1],
                     ev.Cards.suit_names[0],
                 );
-                mem.doNotOptimizeAway(ev.evaluateHand(V.kind(), buf[0..C]));
+                mem.doNotOptimizeAway(ev.evaluateHand(V.kind(), buf[0 .. C * 2]));
             }
         },
     }

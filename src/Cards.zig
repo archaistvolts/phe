@@ -99,11 +99,11 @@ pub fn parse(kind: ev.Variant.Kind, text: []const u8) Cards {
         &ranks_suits_lut,
         &ranks_suits_lut_short,
         &ranks_suits_lut_low,
-    })[@backingInt(kind) - @as(u8, 3) * @intFromBool(kind == .omaha)];
+    })[@backingInt(kind.base())];
     const nranks = kind.nRanks();
     for (std.mem.bytesAsSlice([2]u8, text)) |pair| {
-        const rc = pair[0] -% '2';
-        const sc = pair[1] -% '2';
+        const rcsc = @as(@Vector(2, u8), pair) -% @as(@Vector(2, u8), @splat('2'));
+        const rc, const sc = rcsc;
         const rank = lut[rc % LUT_LEN];
         const suit = lut[sc % LUT_LEN] -% 16; // suits start at 16
         const ok = @max(rc, sc) < LUT_LEN and rank < nranks and suit < 49;
@@ -147,8 +147,8 @@ pub fn parseIds(kind: ev.Variant.Kind, text: []const u8, ids: []u8) usize {
     const pairs = std.mem.bytesAsSlice([2]u8, text);
     var id = ids[0..pairs.len];
     for (pairs) |pair| {
-        const rc = pair[0] -% '2';
-        const sc = pair[1] -% '2';
+        const rcsc = @as(@Vector(2, u8), pair) -% @as(@Vector(2, u8), @splat('2'));
+        const rc, const sc = rcsc;
         const rank = lut[rc % LUT_LEN];
         const suit = lut[sc % LUT_LEN] -% 16; // suits start at 16
         const ok = @max(rc, sc) < LUT_LEN and rank < nranks and suit < 49;
@@ -158,8 +158,6 @@ pub fn parseIds(kind: ev.Variant.Kind, text: []const u8, ids: []u8) usize {
     }
     return ids.len - id.len;
 }
-
-const one_rank_mask: u64 = 0b0000000000000001000000000000000100000000000000010000000000000001;
 
 pub fn format(cs: Cards, w: *Io.Writer) !void {
     try (Fmt{ .cards = cs, .flags = .{ .color = false } }).format(w);
@@ -191,14 +189,14 @@ pub const rank_names = [_][2][]const u8{
     rank_names_low,
 };
 
-pub fn suitName(c: u2, case: Case) u8 {
-    return suit_names[@intFromBool(case == .upper)][c];
+pub fn suitName(suit: u2, case: Case) u8 {
+    return suit_names[@intFromBool(case == .upper)][suit];
 }
 
 /// rank: [0,R)
 pub fn rankName(kind: ev.Variant.Kind, rank: u8, case: Case) u8 {
     assert(rank < kind.nRanks());
-    return rank_names[@backingInt(kind)][@intFromBool(case == .upper)][rank];
+    return rank_names[@backingInt(kind.base())][@intFromBool(case == .upper)][rank];
 }
 
 pub fn suitVtEscape(suit: u2) []const u8 {
@@ -209,6 +207,8 @@ pub fn suitVtEscape(suit: u2) []const u8 {
         "\x1b[38;2;120;120;120m", //    s - bright black
     })[suit];
 }
+
+const one_rank_mask: u64 = 0b0000000000000001000000000000000100000000000000010000000000000001;
 
 const Fmt = struct {
     cards: Cards,

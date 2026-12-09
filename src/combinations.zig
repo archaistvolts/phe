@@ -1,4 +1,4 @@
-/// choose K items from N with K <= N.
+/// N choose K where K <= N.
 pub fn CombinationIterator(N: comptime_int, K: comptime_int) type {
     return struct {
         current: I,
@@ -36,22 +36,6 @@ pub fn CombinationIterator(N: comptime_int, K: comptime_int) type {
             var iter = bits.iterator(.{});
             for (ids) |*c|
                 c.* = @intCast(iter.next().?);
-
-            if (false) {
-                // randomize order to prevent order-dependent bugs.
-                var i: u8 = K;
-                while (i > 1) {
-                    i -= 1;
-                    const j = (switch (@TypeOf(smith)) {
-                        *testing.Smith => testing.Smith.valueRangeLessThan,
-                        std.Random => std.Random.intRangeLessThan,
-                        else => unreachable,
-                    })(smith, u8, 0, i + 1);
-                    const tmp = ids[i];
-                    ids[i] = ids[j];
-                    ids[j] = tmp;
-                }
-            }
         }
 
         // smith must be a `*std.testing.Smith` or `std.Random`

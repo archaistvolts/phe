@@ -39,7 +39,7 @@ def pokerkit_compare(a, b):
 
 def poker_eval_compare(mode, handa, handb):
     args = [BIN, "order", mode, handa, handb]
-    # print(args)
+    # print(" ".join(args))
     result = subprocess.run(
         args,
         check=True,
@@ -52,7 +52,6 @@ def poker_eval_compare(mode, handa, handb):
 def check(mode, refa, refb, handa, handb):
     expected = pokerkit_compare(refa, refb)
     actual = poker_eval_compare(mode, handa, handb)
-
     if actual != expected:
         print(f"MISMATCH: {mode}")
         print(f"hands: {refa} {refb}")
@@ -107,7 +106,7 @@ def test_omaha(mode):
     check(mode, refa, refb, "".join(holea) + "".join(board), "".join(holeb) + "".join(board))
 
 for i in range(TRIALS):
-    game = rng.choice(("high", "low", "short", "omaha")) # "omaha8"))
+    game = rng.choice(("high", "low", "short", "omaha", "omaha8"))
     if i % 1000 == 0: print(f"{i}")
 
     if game == "high":
@@ -116,8 +115,8 @@ for i in range(TRIALS):
         test_cards("low", RegularLowHand, rng.randint(5, 8))
     elif game == "short":
         test_cards("short", ShortDeckHoldemHand, rng.randint(5, 8))
-    elif game == "omaha":
-        test_omaha("omaha")
+    elif game == "omaha" or game == "omaha8":
+        test_omaha(game)
     else:
         assert(False) # test_omaha(game)
 

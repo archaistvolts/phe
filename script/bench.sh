@@ -1,10 +1,11 @@
 # sudo sysctl -w kernel.perf_event_paranoid=0
 
-release="${release:-small}"
+release="${release:-fast}"
 strip="${strip:-true}"
 variant="${variant:-high7}"
 target1="${target1:-phe_c}"
 target2="${target:-poker_eval}"
+bench="${bench:-4}"
 
 # set -xe
 
@@ -16,7 +17,6 @@ runBench() {
     zig build bench --release=$release -Dbench-variant=$variant -Dstrip=$strip -Dbench-target=$target2 -freference-trace
     cp zig-out/bin/bench zig-out/bin/bench-$target2-$variant-$release
 
-
     ~/Documents/Code/zig/poop/zig-out/bin/poop -d 1000 \
         zig-out/bin/bench-$target1-$variant-$release \
         zig-out/bin/bench-$target2-$variant-$release
@@ -24,25 +24,63 @@ runBench() {
 
 runBench2() {
     # echo "$target-$variant-$release"
-    zig build bench -Dverbose -Dbench-variant=$variant --release=$release -Dstrip=$strip -Dbench-target=$target1 -Dtrace
+    zig build bench -Dverbose -Dbench-variant=$variant --release=$release -Dstrip=$strip -Dbench-target=$target2
     zig-out/bin/bench
 }
 
-bench="${bench:-1}"
+runBench3() {
+    variant=high5  target2=$target1         runBench2
+    variant=high6  target2=$target1         runBench2
+    variant=high7  target2=$target1         runBench2
+    variant=omaha  target2=$target1         runBench2
+
+    variant=high5  target2=poker_eval       runBench2
+    variant=high6  target2=poker_eval       runBench2
+    variant=high7  target2=poker_eval       runBench2
+    variant=high8  target2=poker_eval       runBench2
+    variant=short5 target2=poker_eval       runBench2
+    variant=short6 target2=poker_eval       runBench2
+    variant=short7 target2=poker_eval       runBench2
+    variant=short8 target2=poker_eval       runBench2
+    variant=low5   target2=poker_eval       runBench2
+    variant=low6   target2=poker_eval       runBench2
+    variant=low7   target2=poker_eval       runBench2
+    variant=low8   target2=poker_eval       runBench2
+    variant=omaha  target2=poker_eval       runBench2
+    variant=omaha8 target2=poker_eval       runBench2
+
+    variant=high5  target2=poker_eval_parse runBench2
+    variant=high7  target2=poker_eval_parse runBench2
+    variant=short5 target2=poker_eval_parse runBench2
+    variant=short7 target2=poker_eval_parse runBench2
+    variant=low5   target2=poker_eval_parse runBench2
+    variant=low7   target2=poker_eval_parse runBench2
+    variant=omaha  target2=poker_eval_parse runBench2
+    variant=omaha8 target2=poker_eval_parse runBench2
+}
+
+runBench4() {
+    # release=off variant=high5 runBench
+    # release=off variant=high7 runBench
+    # release=safe variant=high5 runBench
+    # release=safe variant=high7 runBench
+    release=small variant=high5 runBench
+    release=small variant=high7 runBench
+    release=fast  variant=high5 runBench
+    release=fast  variant=high7 runBench
+    release=fast variant=omaha runBench
+}
 
 run() {
     if [ "$bench" = "1" ]; then
     	runBench
-    else
+    elif [ "$bench" = "2" ]; then
         runBench2
+    elif [ "$bench" = "3" ]; then
+        runBench3
+    elif [ "$bench" = "4" ]; then
+        runBench4
     fi
 }
-# release=off variant=high5 run
-# release=off variant=high7 run
-release=safe variant=high5 run
-release=safe variant=high7 run
-release=small variant=high5 run
-release=small variant=high7 run
-release=fast  variant=high5 run
-release=fast  variant=high7 run
-release=fast variant=omaha run
+
+run
