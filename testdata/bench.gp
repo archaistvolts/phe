@@ -24,6 +24,8 @@ set format x "%.0f"
 set xtics 1
 set xlabel "Run number (oldest on the left)"
 
-plot for [c in configs] \
-     sprintf("< awk -F, 'NR>1 && $2\":\"$3==\"%s\"' %s | sort -t, -k1,1", c, datafile) \
-     using ($0+1):5 with linespoints lw 1.5 title c
+src(c) = sprintf("< awk -F, 'NR>1 && $2\":\"$3==\"%s\"' %s | sort -t, -k1,1", c, datafile)
+
+plot for [c in configs] src(c) using ($0+1):5 with linespoints lw 1.5 title c, \
+     for [c in configs] src(c) using ($0+1):5:(sprintf("%.1f", $5)) \
+         with labels font ",7" offset char 1.5,0.8 notitle
