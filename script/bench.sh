@@ -9,7 +9,7 @@ bench="${bench:-4}"
 
 # set -xe
 
-runBench() {
+runBench1() {
 
     zig build bench --release=$release -Dbench-variant=$variant -Dstrip=$strip -Dbench-target=$target1 -freference-trace
     cp zig-out/bin/bench zig-out/bin/bench-$target1-$variant-$release
@@ -64,11 +64,11 @@ runBench4() {
     # release=off  variant=high7 runBench
     # release=safe variant=high5 runBench
     # release=safe variant=high7 runBench
-    release=small variant=high5 runBench
-    release=small variant=high7 runBench
-    release=fast  variant=high5 runBench
-    release=fast  variant=high7 runBench
-    release=fast  variant=omaha runBench
+    release=small variant=high5 runBench1
+    release=small variant=high7 runBench1
+    release=fast  variant=high5 runBench1
+    release=fast  variant=high7 runBench1
+    release=fast  variant=omaha runBench1
 }
 
 runBench5() {
@@ -79,7 +79,7 @@ runBench5() {
 
 run() {
     if [ "$bench" = "1" ]; then
-    	runBench
+    	runBench1
     elif [ "$bench" = "2" ]; then
         runBench2
     elif [ "$bench" = "3" ]; then

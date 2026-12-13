@@ -296,6 +296,8 @@ pub const Rank = packed struct(u32) {
         try testing.expectFmt("High Card 6543A", "{f}", .{evaluateHand(.low, "3s4s5s6sAs")});
         try testing.expectFmt("Full House 55599", "{f}", .{evaluateHand(.low, "5d9h9d5c5h9s")});
         try testing.expectFmt("Unqualified Low", "{f}", .{evaluateOmahaHand(.low, "5d5c9h9d5h5s9c2c2s")});
+        try testing.expectFmt("Straight TJQKA", "{f}", .{evaluateHand(.high, "QdJdTs4c8cKdQcAd")});
+        try testing.expectFmt("Full House 99944", "{f}", .{evaluateHand(.omaha, "9c9s8c5s4c9d3cTc4h")});
     }
 
     pub const FmtBinary = struct {
@@ -426,7 +428,7 @@ pub fn evaluateOmahaHand(comptime mode: HighLow, hold_and_board: *const [18]u8) 
 }
 
 /// load unique combos (4 choose 2 hold and 5 choose 3 board) from ids to masks.
-inline fn loadIdsToMasks(
+inline fn loadOmahaIdsToMasks(
     hold_ids: [4]u8,
     board_ids: [5]u8,
     holdcardss: *[6]u64,
@@ -436,7 +438,7 @@ inline fn loadIdsToMasks(
     inline for (holdcardss) |*hcards| {
         const holdcards = comptime iter4c2.next().?;
         var holditer = (std.bit_set.Integer(4){ .mask = holdcards }).iterator(.{});
-        hcards.* |= @as(u64, 1) << @intCast(hold_ids[holditer.next().?]);
+        hcards.* = @as(u64, 1) << @intCast(hold_ids[holditer.next().?]);
         hcards.* |= @as(u64, 1) << @intCast(hold_ids[holditer.next().?]);
         assert(holditer.next() == null);
     }
@@ -445,7 +447,7 @@ inline fn loadIdsToMasks(
     inline for (boardcardss) |*bcards| {
         const boardcards = comptime iter5c3.next().?;
         var boarditer = (std.bit_set.Integer(64){ .mask = boardcards }).iterator(.{});
-        bcards.* |= @as(u64, 1) << @intCast(board_ids[boarditer.next().?]);
+        bcards.* = @as(u64, 1) << @intCast(board_ids[boarditer.next().?]);
         bcards.* |= @as(u64, 1) << @intCast(board_ids[boarditer.next().?]);
         bcards.* |= @as(u64, 1) << @intCast(board_ids[boarditer.next().?]);
         assert(boarditer.next() == null);
@@ -453,13 +455,14 @@ inline fn loadIdsToMasks(
 }
 
 pub fn evaluateOmahaIdsHigh(hold_ids: [4]u8, board_ids: [5]u8) Rank {
-    var holdcardss: [6]u64 = @splat(0);
-    var boardcardss: [10]u64 = @splat(0);
-    loadIdsToMasks(hold_ids, board_ids, &holdcardss, &boardcardss);
+    var holdcardss: [6]u64 = undefined;
+    var boardcardss: [10]u64 = undefined;
+    loadOmahaIdsToMasks(hold_ids, board_ids, &holdcardss, &boardcardss);
 
     var bestrank = Rank.init(.high_card, 0, 0);
-    inline for (holdcardss) |holdcards| {
-        inline for (boardcardss) |boardcards| {
+    inline for (boardcardss) |boardcards| {
+        // util.trace(@src(), "bestrank {} board {f}\n", .{ bestrank, Cards.init(.high, boardcards).fmtColor() });
+        inline for (holdcardss) |holdcards| {
             const cards = holdcards | boardcards;
             bestrank = bestrank.max(evaluateCardsHigh5(13, cards));
         }
@@ -470,7 +473,7 @@ pub fn evaluateOmahaIdsHigh(hold_ids: [4]u8, board_ids: [5]u8) Rank {
 pub fn evaluateOmahaIdsLow(hold_ids: [4]u8, board_ids: [5]u8) Rank {
     var holdcardss: [6]u64 = @splat(0);
     var boardcardss: [10]u64 = @splat(0);
-    loadIdsToMasks(hold_ids, board_ids, &holdcardss, &boardcardss);
+    loadOmahaIdsToMasks(hold_ids, board_ids, &holdcardss, &boardcardss);
 
     util.trace(@src(), "evaluateOmahaIdsLow hold: {f} {f}. board: {f} {f}\n", .{
         Cards.fromIdsAny(.low, &hold_ids).fmtColor(),
@@ -558,15 +561,14 @@ fn evaluateCardsHigh5(nranks: comptime_int, cards: u64) Rank {
     const c_and_d = c & d;
     const a_or_b = a | b;
     const c_or_d = c | d;
-
     const pairplus = // pair or better ranks
         a_and_b |
         c_and_d |
         (a_or_b & c_or_d);
+    const ranks = a_or_b | c_or_d;
 
     if (pairplus == 0) { // no pairs
-        if (simd.firstTrue(@popCount(suits) >= @as(u16x4, @splat(5)))) |flushidx| {
-            @branchHint(.unlikely);
+        if (simd.firstTrue(@popCount(suits) >= @as(u8x4, @splat(5)))) |flushidx| {
             const flush = @as([4]u13, suits)[flushidx];
             if (highestStraight(nranks, flush)) |straight| {
                 @branchHint(.unlikely);
@@ -574,11 +576,10 @@ fn evaluateCardsHigh5(nranks: comptime_int, cards: u64) Rank {
             }
             return .init(.flush, 0, flush);
         }
-        const ranks = a_or_b | c_or_d;
-        if (highestStraight(nranks, ranks)) |straight| {
-            return .init(.straight, 0, straight);
-        }
-        return .init(.high_card, 0, ranks);
+        return if (highestStraight(nranks, ranks)) |straight|
+            return .init(.straight, 0, straight)
+        else
+            .init(.high_card, 0, ranks);
     }
 
     const tripplus = // trip or better ranks
@@ -586,27 +587,17 @@ fn evaluateCardsHigh5(nranks: comptime_int, cards: u64) Rank {
         (c_and_d & a_or_b);
 
     if (tripplus == 0) {
-        const ranks = a_or_b | c_or_d;
-        return .init(
-            ([2]Category{ .two_pair, .one_pair })[@intFromBool((pairplus & (pairplus -% 1) == 0))],
-            pairplus,
-            ranks & ~pairplus,
-        );
+        const category = ([2]Category{ .two_pair, .one_pair })[@intFromBool(@popCount(pairplus) == 1)];
+        return .init(category, pairplus, ranks & ~pairplus);
     }
 
     const quads = a_and_b & c_and_d;
     if (quads == 0) {
-        if (pairplus & (pairplus -% 1) == 0) {
-            const ranks = a_or_b | c_or_d;
-            return .init(.three_kind, tripplus, ranks & ~tripplus);
-        } else {
-            @branchHint(.unlikely);
-            return .init(.full_house, tripplus, pairplus & ~tripplus);
-        }
+        const category = ([2]Category{ .full_house, .three_kind })[@intFromBool(@popCount(pairplus) == 1)];
+        return .init(category, tripplus, ranks & ~tripplus);
     } else {
         @branchHint(.unlikely);
-        const ranks = a_or_b | c_or_d;
-        return .init(.four_kind, quads, ranks & ~quads);
+        return .init(.four_kind, pairplus, ranks & ~pairplus);
     }
 }
 
@@ -628,21 +619,20 @@ fn evaluateCardsHigh6(nranks: comptime_int, cards: u64) Rank {
 
     if (tripplus == 0) {
         const npairs = @popCount(pairplus);
-        if (npairs >= 2) {
+        if (npairs > 1) {
             pairplus = keepHighest(pairplus, 2);
             return .init(.two_pair, pairplus, keepHighest(ranks & ~pairplus, 1));
         }
 
-        if (simd.firstTrue(@popCount(suits) >= @as(u16x4, @splat(5)))) |flushidx| {
-            @branchHint(.unlikely);
+        const counts: [4]u4 = @popCount(suits);
+        if (simd.firstTrue(counts >= @as(u8x4, @splat(5)))) |flushidx| {
             const flush = @as([4]u13, suits)[flushidx];
             if (highestStraight(nranks, flush)) |straight| {
                 return .init(.straight_flush, 0, straight);
             }
-            return .init(.flush, 0, keepHighest5(flush));
+            return .init(.flush, 0, keepHighest5(flush, counts[flushidx]));
         }
         if (highestStraight(nranks, ranks)) |straight| {
-            @branchHint(.unlikely);
             return .init(.straight, 0, straight);
         }
         if (npairs == 0) {
@@ -653,14 +643,12 @@ fn evaluateCardsHigh6(nranks: comptime_int, cards: u64) Rank {
 
     const quads = a_and_b & c_and_d;
     if (quads != 0) {
-        @branchHint(.unlikely);
         return .init(.four_kind, quads, keepHighest(ranks & ~quads, 1));
     }
 
     if (pairplus == tripplus and @popCount(tripplus) == 1) {
         return .init(.three_kind, tripplus, keepHighest(ranks & ~tripplus, 2));
     } else {
-        @branchHint(.unlikely);
         tripplus = keepHighest(tripplus, 1);
         return .init(.full_house, tripplus, keepHighest(pairplus & ~tripplus, 1));
     }
@@ -668,14 +656,13 @@ fn evaluateCardsHigh6(nranks: comptime_int, cards: u64) Rank {
 
 fn evaluateCardsHigh7(nranks: comptime_int, cards: u64) Rank {
     const suits: u13x4 = @intCast(@as(u16x4, @bitCast(cards)));
-    if (simd.firstTrue(@popCount(suits) >= @as(u16x4, @splat(5)))) |flushidx| {
-        @branchHint(.unlikely);
+    const counts: [4]u4 = @popCount(suits);
+    if (simd.firstTrue(counts >= @as(u8x4, @splat(5)))) |flushidx| {
         const flush = @as([4]u13, suits)[flushidx];
         if (highestStraight(nranks, flush)) |straight| {
-            @branchHint(.unlikely);
             return .init(.straight_flush, 0, straight);
         }
-        return .init(.flush, 0, keepHighest5(flush));
+        return .init(.flush, 0, keepHighest5(flush, counts[flushidx]));
     }
 
     const a, const b, const c, const d = suits;
@@ -702,7 +689,7 @@ fn evaluateCardsHigh7(nranks: comptime_int, cards: u64) Rank {
         (c_and_d & a_or_b);
 
     if (tripplus == 0) {
-        if (pairplus & (pairplus -% 1) == 0) {
+        if (@popCount(pairplus) == 1) {
             return .init(.one_pair, pairplus, dropLowest(ranks & ~pairplus, 2));
         } else {
             pairplus = keepHighest(pairplus, 2);
@@ -712,22 +699,21 @@ fn evaluateCardsHigh7(nranks: comptime_int, cards: u64) Rank {
 
     const quads = a_and_b & c_and_d;
     if (quads == 0) {
-        if (pairplus == tripplus and (tripplus & (tripplus -% 1)) == 0) { // @popCount(tripplus) == 1
+        if (pairplus == tripplus and @popCount(tripplus) == 1) {
             return .init(.three_kind, tripplus, dropLowest(ranks & ~tripplus, 2));
         } else {
-            @branchHint(.unlikely);
             tripplus = keepHighest(tripplus, 1);
             return .init(.full_house, tripplus, keepHighest(pairplus & ~tripplus, 1));
         }
     } else {
-        @branchHint(.unlikely);
         return .init(.four_kind, quads, keepHighest(ranks & ~quads, 1));
     }
 }
 
 fn evaluateCardsHigh8(ncards: comptime_int, nranks: comptime_int, cards: u64) Rank {
     const suits: u13x4 = @intCast(@as(u16x4, @bitCast(cards)));
-    const flushidx = simd.firstTrue(@popCount(suits) >= @as(u16x4, @splat(5)));
+    const counts: [4]u4 = @popCount(suits);
+    const flushidx = simd.firstTrue(counts >= @as(u8x4, @splat(5)));
     const a, const b, const c, const d = suits;
     const a_and_b = a & b;
     const c_and_d = c & d;
@@ -747,7 +733,7 @@ fn evaluateCardsHigh8(ncards: comptime_int, nranks: comptime_int, cards: u64) Ra
             return .init(.straight, 0, straight);
         }
         return switch (@popCount(pairplus)) {
-            1 => .init(.one_pair, pairplus, dropLowest2(ranks & ~pairplus, ncards - 5)),
+            1 => .init(.one_pair, pairplus, dropLowest(ranks & ~pairplus, @intCast(ncards - 5))),
             2 => .init(.two_pair, pairplus, keepHighest(ranks & ~pairplus, 1)),
             3 => blk: {
                 const hi = dropLowest(pairplus, 1);
@@ -765,7 +751,7 @@ fn evaluateCardsHigh8(ncards: comptime_int, nranks: comptime_int, cards: u64) Ra
         if (highestStraight(nranks, ranks)) |straight| {
             return .init(.straight, 0, straight);
         }
-        return .init(.high_card, 0, dropLowest2(ranks, ncards - 5));
+        return .init(.high_card, 0, dropLowest(ranks, @intCast(ncards - 5)));
     }
 
     if (flushidx != null) {
@@ -787,7 +773,7 @@ fn evaluateCardsHigh8(ncards: comptime_int, nranks: comptime_int, cards: u64) Ra
     if (nranks == 9 and flushidx != null) {
         @branchHint(.unlikely);
         const flush = @as([4]u13, suits)[flushidx.?];
-        return .init(.flush, 0, keepHighest5(flush));
+        return .init(.flush, 0, keepHighest5(flush, counts[flushidx.?]));
     }
 
     const trips = tripplus & ~quads;
@@ -806,7 +792,7 @@ fn evaluateCardsHigh8(ncards: comptime_int, nranks: comptime_int, cards: u64) Ra
     if (flushidx != null) {
         @branchHint(.unlikely);
         const flush = @as([4]u13, suits)[flushidx.?];
-        return .init(.flush, 0, keepHighest5(flush));
+        return .init(.flush, 0, keepHighest5(flush, counts[flushidx.?]));
     }
 
     if (highestStraight(nranks, ranks)) |straight| {
@@ -814,11 +800,12 @@ fn evaluateCardsHigh8(ncards: comptime_int, nranks: comptime_int, cards: u64) Ra
     }
 
     assert(trips != 0);
-    return .init(.three_kind, trips, dropLowest2(ranks & ~trips, ncards - 5));
+    return .init(.three_kind, trips, dropLowest(ranks & ~trips, @intCast(ncards - 5)));
 }
 
 pub const u16x4 = @Vector(4, u16);
 pub const u13x4 = @Vector(4, u13);
+pub const u8x4 = @Vector(4, u8);
 
 /// Evaluate cards with low rules where there are no straights or flushes, ace
 /// is always low, there are 13 ranks, and A2345 is the best possible hand.
@@ -859,6 +846,7 @@ pub fn evaluateCardsLow(V: Variant, cards: u64) Rank {
 
     const ret: Rank = switch (nranks) {
         5...8 => .init(.high_card_low, 0, dropHighest(ranks, @truncate(nranks - 5))),
+        // inline 5...8 => |N| .init(.high_card_low, 0, dropHighest(ranks, N - 5)),
         4 => blk: {
             if (ncards == 5)
                 break :blk .init(.one_pair_low, pairplus & ~tripplus, ranks)

@@ -18,35 +18,20 @@ pub fn trace(src: std.builtin.SourceLocation, comptime fmt: []const u8, args: an
     }
 }
 
-/// fast. prefer over other variants below.
-pub fn dropLowest(source: anytype, count: comptime_int) @TypeOf(source) {
-    var ret = source;
-    inline for (0..count) |_|
-        ret &= ret - 1;
-    return ret;
-}
-
-pub fn dropLowest2(source: anytype, count: u8) @TypeOf(source) {
-    var ret = source;
+/// clear the lowest count set bits from mask
+pub fn dropLowest(mask: u13, count: u2) u13 {
+    var ret = mask;
     for (0..count) |_|
-        ret &= ret - 1;
+        ret &= ret -% 1;
     return ret;
 }
 
-pub fn dropHighest(source: anytype, count: u2) @TypeOf(source) {
-    return switch (count) {
-        0 => source,
-        1 => source ^ keepHighest(source, 1),
-        2 => source ^ keepHighest(source, 2),
-        3 => source ^ keepHighest(source, 3),
-    };
+/// keep the lowest count set bits from mask
+pub fn keepLowest(mask: u13, count: u2) u13 {
+    return mask ^ dropLowest(mask, count);
 }
 
-pub fn keepLowest(source: anytype, count: comptime_int) @TypeOf(source) {
-    return source ^ dropLowest(source, count);
-}
-
-const keep_highest_masks = [_]u13{
+const drop_highest_masks = [_]u13{
     0b0111111111111,
     0b0011111111111,
     0b0001111111111,
@@ -62,36 +47,26 @@ const keep_highest_masks = [_]u13{
     0b0000000000000,
 };
 
-/// the highest count set bits from mask
-pub fn keepHighest(mask: u13, count: comptime_int) u13 {
+/// clear the highest count set bits from mask
+pub fn dropHighest(mask: u13, count: u2) u13 {
     var rem = mask;
-    inline for (0..count) |_| {
-        rem &= keep_highest_masks[@clz(rem)];
+    for (0..count) |_| {
+        rem &= drop_highest_masks[@clz(rem)];
     }
-    return mask ^ rem;
+    return rem;
 }
 
-pub fn keepHighest5(ranks: u13) u13 {
-    return switch (@popCount(ranks) - 5) {
-        0 => ranks,
-        1 => dropLowest(ranks, 1),
-        2 => dropLowest(ranks, 2),
-        else => unreachable,
-    };
+/// keep the highest count set bits from mask
+pub fn keepHighest(mask: u13, count: u2) u13 {
+    return mask ^ dropHighest(mask, count);
 }
 
-pub fn lastTrue(vec: anytype) ?u8 {
-    const len = @typeInfo(@TypeOf(vec)).vector.len;
-    const i: @Int(.unsigned, len) = @bitCast(vec);
-    if (i == 0)
-        return null;
-
-    const all_zeroes: @Vector(len, u8) = @splat(0);
-    const indices = @select(u8, vec, simd.iota(u8, len), all_zeroes);
-    return @reduce(.Max, indices);
+/// keep the highest 5 set bits from mask
+pub fn keepHighest5(ranks: u13, ranks_popcount: u4) u13 {
+    return dropLowest(ranks, @intCast(ranks_popcount - 5));
 }
 
-const hs_masks13: [10]u16 = .{
+pub const straight_masks13: [10]u16 = .{
     0b1000000001111,
     0b11111,
     0b111110,
@@ -104,7 +79,7 @@ const hs_masks13: [10]u16 = .{
     0b1111100000000,
 };
 
-const hs_masks9: [6]u16 = .{
+pub const straight_masks9: [6]u16 = .{
     0b100001111,
     0b11111,
     0b111110,
@@ -113,12 +88,13 @@ const hs_masks9: [6]u16 = .{
     0b111110000,
 };
 
-pub fn highestStraight(nranks: comptime_int, ranks_mask: u16) ?u8 {
-    const u16x10 = @Vector(10, u16);
-    const u16x6 = @Vector(6, u16);
+const u16x10 = @Vector(10, u16);
+const u16x6 = @Vector(6, u16);
+
+pub fn highestStraight(nranks: comptime_int, ranks_mask: u16) if (nranks == 13) ?u4 else ?u3 {
     return switch (nranks) {
-        13 => lastTrue((hs_masks13 & @as(u16x10, @splat(ranks_mask))) == hs_masks13),
-        9 => lastTrue((hs_masks9 & @as(u16x6, @splat(ranks_mask))) == hs_masks9),
+        13 => simd.lastTrue((straight_masks13 & @as(u16x10, @splat(ranks_mask))) == straight_masks13),
+        9 => simd.lastTrue((straight_masks9 & @as(u16x6, @splat(ranks_mask))) == straight_masks9),
         else => unreachable,
     };
 }

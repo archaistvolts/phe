@@ -91,8 +91,8 @@ test "high cases" {
     try checkRankOrder(.high5, straight, straight_broadway, "", .lt);
     try checkRankOrder(.high5, straight_wheel, straight, "", .lt);
     try checkRankOrder(.high5, "QhAd3cKh3hThQc5h", "Ts7c4s5sKs7sAsQd", "", .lt);
-
     try testing.expectFmt("Full House AAAKK", "{f}", .{ev.evaluateHand(.high, &makeNonFlush("AAAKKKQ"))});
+    try checkRankOrder(.high8, "2h6d6hTh9c8h7d2s", "QdJdTs4c8cKdQcAd", "", .lt);
 }
 
 test "high 8 cases" {
@@ -187,6 +187,8 @@ test "omaha" {
     try islessRkOmaha(oh3, oh2, ajq23_b, .high);
     try islessRkOmaha(oh2, oh1, ajq23_b, .high);
     try islessRkOmaha(oh4, oh1, four_flush_b, .high);
+    try islessRkOmaha("Kd6h4d9d", "2h6c3cQh", "7c5s3h4c9s", .high);
+    try islessRkOmaha("5cKh5h9c", "QhAd8d5d", "As2h2d5sAh", .high);
 
     try isRankClassOh(.two_pair, oh4, four_flush_b, .high);
     try isRankClassOh(.one_pair, oh5, five_flush_b, .high);
@@ -195,6 +197,7 @@ test "omaha" {
     try isRankClassOh(.two_pair, "JcThKs7d", "6dQdAdQs7h", .high);
     try isRankClassOh(.two_pair, oh7, lo_b, .high);
     try isRankClassOh(.straight, oh8, lo_b, .high);
+    try isRankClassOh(.four_kind, "4h2dKc7h", "3s2c7d7s7c", .high);
 
     // omaha lo tests
     try isRankClassOh(.high_card_low, "KcJdAs4h", "5d5h3h9h6c", .low);

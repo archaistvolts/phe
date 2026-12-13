@@ -42,18 +42,19 @@ pub fn convertPackedMask(nranks: u8, packed_mask: u64) u64 {
     switch (nranks) {
         inline 13, 9 => |R| {
             const uR = @Int(.unsigned, R);
-            const S = packed struct(@Int(.unsigned, R * 4)) { a: uR, b: uR, c: uR, d: uR };
-            const s: S = @fromBackingInt(@intCast(packed_mask));
-            return @bitCast([4]u16{ s.a, s.b, s.c, s.d });
+            const uRx4 = @Vector(4, uR);
+            const uR4 = @Int(.unsigned, R * 4);
+            const packed_maskv: uRx4 = @bitCast(@as(uR4, @truncate(packed_mask)));
+            return @bitCast(@as(ev.u16x4, packed_maskv));
         },
         else => unreachable,
     }
 }
 
-const LUT_LEN = 't' - '2' + 1;
+const TBL_LEN = 't' - '2' + 1;
 // ranks range from 0 to 13 and suits start from 16.
-const ranks_suits_lut: [LUT_LEN]u8 = table: {
-    var table: [LUT_LEN]u8 = @splat(255);
+const ranks_suits_tbl: [TBL_LEN]u8 = table: {
+    var table: [TBL_LEN]u8 = @splat(255);
     for (ev.Cards.rank_names_high[0], 0..) |c, i|
         table[c - '2'] = i;
     for (ev.Cards.rank_names_high[1], 0..) |c, i|
@@ -64,8 +65,8 @@ const ranks_suits_lut: [LUT_LEN]u8 = table: {
         table[c - '2'] = i * 16;
     break :table table;
 };
-const ranks_suits_lut_short: [LUT_LEN]u8 = table: {
-    var table: [LUT_LEN]u8 = @splat(255);
+const ranks_suits_tbl_short: [TBL_LEN]u8 = table: {
+    var table: [TBL_LEN]u8 = @splat(255);
     for (ev.Cards.rank_names_short[0], 0..) |c, i|
         table[c - '2'] = i;
     for (ev.Cards.rank_names_short[1], 0..) |c, i|
@@ -76,8 +77,8 @@ const ranks_suits_lut_short: [LUT_LEN]u8 = table: {
         table[c - '2'] = i * 16;
     break :table table;
 };
-const ranks_suits_lut_low: [LUT_LEN]u8 = table: {
-    var table: [LUT_LEN]u8 = @splat(255);
+const ranks_suits_tbl_low: [TBL_LEN]u8 = table: {
+    var table: [TBL_LEN]u8 = @splat(255);
     for (ev.Cards.rank_names_low[0], 0..) |c, i|
         table[c - '2'] = i;
     for (ev.Cards.rank_names_low[1], 0..) |c, i|
@@ -95,18 +96,18 @@ const ranks_suits_lut_low: [LUT_LEN]u8 = table: {
 /// Invalid names are skipped. Valid names must start at even byte offsets.
 pub fn parse(kind: ev.Variant.Kind, text: []const u8) Cards {
     var mask: u64 = 0;
-    const lut = ([_]*const [LUT_LEN]u8{
-        &ranks_suits_lut,
-        &ranks_suits_lut_short,
-        &ranks_suits_lut_low,
+    const tbl = ([_]*const [TBL_LEN]u8{
+        &ranks_suits_tbl,
+        &ranks_suits_tbl_short,
+        &ranks_suits_tbl_low,
     })[@backingInt(kind.base())];
     const nranks = kind.nRanks();
     for (std.mem.bytesAsSlice([2]u8, text)) |pair| {
         const rcsc = @as(@Vector(2, u8), pair) -% @as(@Vector(2, u8), @splat('2'));
         const rc, const sc = rcsc;
-        const rank = lut[rc % LUT_LEN];
-        const suit = lut[sc % LUT_LEN] -% 16; // suits start at 16
-        const ok = @max(rc, sc) < LUT_LEN and rank < nranks and suit < 49;
+        const rank = tbl[rc % TBL_LEN];
+        const suit = tbl[sc % TBL_LEN] -% 16; // suits start at 16
+        const ok = @max(rc, sc) < TBL_LEN and rank < nranks and suit < 49;
         mask |= @as(u64, @intFromBool(ok)) << @truncate(rank +% suit);
         // std.debug.print("'{s}', rc,sc {},{} rank,suit {},{} ok {} mask {b}\n", .{ pair, rc, sc, rank, suit, ok, mask });
     }
@@ -138,10 +139,10 @@ test parse {
 ///
 /// Invalid names are skipped. Valid names must start at even byte offsets.
 pub fn parseIds(kind: ev.Variant.Kind, text: []const u8, ids: []u8) usize {
-    const lut = ([_]*const [LUT_LEN]u8{
-        &ranks_suits_lut,
-        &ranks_suits_lut_short,
-        &ranks_suits_lut_low,
+    const tbl = ([_]*const [TBL_LEN]u8{
+        &ranks_suits_tbl,
+        &ranks_suits_tbl_short,
+        &ranks_suits_tbl_low,
     })[@backingInt(kind)];
     const nranks = kind.nRanks();
     const pairs = std.mem.bytesAsSlice([2]u8, text);
@@ -149,9 +150,9 @@ pub fn parseIds(kind: ev.Variant.Kind, text: []const u8, ids: []u8) usize {
     for (pairs) |pair| {
         const rcsc = @as(@Vector(2, u8), pair) -% @as(@Vector(2, u8), @splat('2'));
         const rc, const sc = rcsc;
-        const rank = lut[rc % LUT_LEN];
-        const suit = lut[sc % LUT_LEN] -% 16; // suits start at 16
-        const ok = @max(rc, sc) < LUT_LEN and rank < nranks and suit < 49;
+        const rank = tbl[rc % TBL_LEN];
+        const suit = tbl[sc % TBL_LEN] -% 16; // suits start at 16
+        const ok = @max(rc, sc) < TBL_LEN and rank < nranks and suit < 49;
         id[0] = rank +% suit;
         id = id[@intFromBool(ok)..];
         // std.debug.print("'{s}', rc,sc {},{} rank,suit {},{} ok {}\n", .{ pair, rc, sc, rank, suit, ok });

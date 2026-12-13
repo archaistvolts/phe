@@ -8,7 +8,7 @@ pub fn main(init: std.process.Init) !void {
     _ = args.next();
     const Cmd = enum { order, order_invert, display };
     const command = args.next() orelse bail("missing command. expected one of {any}\n", .{std.meta.tags(Cmd)});
-    const variant = args.next() orelse bail("missing variant.  expected one of {any}\n", .{std.meta.tags(ev.Variant.Kind)});
+    const variant = args.next() orelse bail("missing variant kind.  expected one of {any}\n", .{std.meta.tags(ev.Variant.Kind)});
     const hand1 = args.next() orelse bail("missing hand1\n", .{});
     const hand2 = args.next() orelse "";
     const kind = std.meta.stringToEnum(ev.Variant.Kind, variant) orelse bail("variant '{s}' not supported.  expected one of {any}\n", .{ variant, std.meta.tags(ev.Variant.Kind) });

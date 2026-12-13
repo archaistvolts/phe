@@ -58,8 +58,7 @@ def time_run() -> float:
     subprocess.run([str(BENCH_BIN)], cwd=REPO, check=True, stdout=subprocess.DEVNULL)
     return (time.perf_counter() - start) * 1000.0
 
-def get_git_commit():
-    """Return a short commit hash."""
+def git_commit_short():
     return subprocess.run(
         ["git", "rev-parse", "--short", "HEAD"],
         capture_output=True, text=True, check=True,
@@ -67,7 +66,7 @@ def get_git_commit():
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("-n", "--runs", type=int, default=4, help="timed runs per config")
+    parser.add_argument("-n", "--runs", type=int, default=8, help="timed runs per config")
     parser.add_argument("-w", "--warmup", type=int, default=1, help="untimed runs before timing")
     parser.add_argument("-o", "--output", type=Path, default=DEFAULT_CSV, help="CSV path")
     parser.add_argument("--release", default="fast", help="value for --release")
@@ -79,7 +78,7 @@ def main() -> int:
 
     configs = [c for c in CONFIGS]
     timestamp = datetime.now(timezone.utc).isoformat(timespec="seconds");
-    commit = get_git_commit()
+    commit = git_commit_short()
     with args.output.open("a", newline="") as f:
         writer = csv.DictWriter(f, fieldnames=FIELDS)
         if write_header:
@@ -108,9 +107,9 @@ def main() -> int:
                 "commit": commit,
             }
             writer.writerow(row)
-            f.flush()
             # print(f"  average: {row['time_ms']} ms", file=sys.stderr)
         writer.writerow({})
+        f.flush()
 
     print(f"Results appended to {args.output}", file=sys.stderr)
     return 0
