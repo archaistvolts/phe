@@ -1,5 +1,20 @@
+fn factorial(n: usize) usize {
+    var ret = n;
+    var m = n;
+    while (m > 1) : (m -= 1) {
+        const next = m - 1;
+        ret *= next;
+    }
+    return ret;
+}
+
+test factorial {
+    try testing.expectEqual(24, factorial(4));
+    try testing.expectEqual(120, factorial(5));
+}
+
 /// N choose K where K <= N.
-pub fn CombinationIterator(N: comptime_int, K: comptime_int) type {
+pub fn Iterator(N: comptime_int, K: comptime_int) type {
     return struct {
         current: I,
 
@@ -7,6 +22,10 @@ pub fn CombinationIterator(N: comptime_int, K: comptime_int) type {
         const start = (1 << K) - 1; //   7c5: 0b0011111
         const limit: I = start << (N - K); // 0b1111100
         const sentinel = std.math.maxInt(I);
+
+        /// the total number of combos.  next() will return null after calling it
+        /// this many times.
+        pub const n_combos = @divExact(factorial(N), factorial(K) * factorial(N - K));
 
         pub const init: @This() = .{ .current = start };
 
@@ -80,6 +99,11 @@ pub fn CombinationIterator(N: comptime_int, K: comptime_int) type {
             return ret & ~usedbits;
         }
     };
+}
+
+test Iterator {
+    try testing.expectEqual(6, Iterator(4, 2).n_combos);
+    try testing.expectEqual(10, Iterator(5, 3).n_combos);
 }
 
 const std = @import("std");

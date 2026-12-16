@@ -298,6 +298,5 @@ const Cards = ev.Cards;
 const Rank = ev.Rank;
 const util = @import("util.zig");
 const assert = std.debug.assert;
-const CombinationIterator = @import("combinations.zig").CombinationIterator;
 const options = @import("build-options");
 const testing = std.testing;

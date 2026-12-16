@@ -13,6 +13,8 @@
 //! https://github.com/MarioSieg/Bit-Twiddling-Hacks-Collection/blob/master/bithax.h
 //!
 
+pub const Cards = @import("Cards.zig");
+
 pub const Category = enum(u6) {
     high_card,
     one_pair,
@@ -75,13 +77,10 @@ pub const Category = enum(u6) {
     }
 
     pub fn kind(cat: Category) Variant.Kind {
-        return @fromBackingInt(std.simd.firstTrue(@Vector(5, bool){
-            @backingInt(cat) <= @backingInt(Category.straight_flush),
-            @backingInt(cat) <= @backingInt(Category.straight_flush_short),
-            @backingInt(cat) <= @backingInt(Category.high_card_low),
-            @backingInt(cat) <= @backingInt(Category.high_card_lows),
-            true,
-        }).?);
+        return @fromBackingInt(switch (@backingInt(cat) / 9) {
+            0, 1, 2, 3 => |n| @truncate(n),
+            else => unreachable,
+        });
     }
 
     const NFIELDS = @typeInfo(Category).@"enum".field_names.len;
@@ -322,32 +321,33 @@ pub const Rank = packed struct(u32) {
         }
     }
 
-    test format {
-        try testing.expectFmt("Flush AJ932", "{f}", .{evaluateHand(.high, "Ac2c3c9cJc")});
-        try testing.expectFmt("High Card J932A", "{f}", .{evaluateHand(.low, "Ac2c3c9cJc")});
-        try testing.expectFmt("High Card JT963", "{f}", .{evaluateHand(.low, "3s6h9sTsJcKdKs")});
-        try testing.expectFmt("High Card T9732", "{f}", .{evaluateHand(.low, "2d3d3h7h9c9dTd")});
+    test format { // zig fmt: off
+        try testing.expectFmt("Flush AJ932", "{f}",          .{evaluateHand(.high, "Ac2c3c9cJc")});
+        try testing.expectFmt("High Card J932A", "{f}",      .{evaluateHand(.low, "Ac2c3c9cJc")});
+        try testing.expectFmt("High Card JT963", "{f}",      .{evaluateHand(.low, "3s6h9sTsJcKdKs")});
+        try testing.expectFmt("High Card T9732", "{f}",      .{evaluateHand(.low, "2d3d3h7h9c9dTd")});
         try testing.expectFmt("Straight Flush TJQKA", "{f}", .{evaluateHand(.short, "AsKsQsJsTs")});
-        try testing.expectFmt("Straight TJQKA", "{f}", .{evaluateHand(.short, "AcKcQsJsTs")});
-        try testing.expectFmt("Flush KJT98", "{f}", .{evaluateHand(.short, "KdJd8dTd9h6d9dQs")});
-        try testing.expectFmt("Two Pair KK44T", "{f}", .{evaluateHand(.low, "Kh4h4dKsTd4c")});
-        try testing.expectFmt("Straight A6789", "{f}", .{evaluateHand(.short, "As9cJs7s8d6h9s7d")});
-        try testing.expectFmt("One Pair AAJ87", "{f}", .{evaluateHand(.short, "AsAcJs7s8d")});
-        try testing.expectFmt("Four Kind 22224", "{f}", .{evaluateHand(.high, "2c2d2h2s3c3d4c")});
-        try testing.expectFmt("Four Kind 33332", "{f}", .{evaluateHand(.high, "2c2d2h2s3c3d3h3s")});
-        try testing.expectFmt("Two Pair 77AAQ", "{f}", .{evaluateHand(.low, "AhQcQdAc7c7d")});
-        try testing.expectFmt("High Card 6543A", "{f}", .{evaluateHand(.low, "3s4s5s6sAs")});
-        try testing.expectFmt("Full House 55599", "{f}", .{evaluateHand(.low, "5d9h9d5c5h9s")});
-        try testing.expectFmt("Unqualified Low", "{f}", .{evaluateOmahaHand(.low, "5d5c9h9d5h5s9c2c2s")});
-        try testing.expectFmt("Straight TJQKA", "{f}", .{evaluateHand(.high, "QdJdTs4c8cKdQcAd")});
-        try testing.expectFmt("Full House 99944", "{f}", .{evaluateHand(.omaha, "9c9s8c5s4c9d3cTc4h")});
-        try testing.expectFmt("High Card 75432", "{f}", .{evaluateHand(.low_standard, "2h3d4s5c7h")});
-        try testing.expectFmt("Straight 6789T", "{f}", .{evaluateHand(.low_standard, "6h7d8s9cTh")});
-        try testing.expectFmt("One Pair 99K52", "{f}", .{evaluateHand(.low_standard, "Kd2hKh5d9c9h")});
-        try testing.expectFmt("One Pair JJKT3", "{f}", .{evaluateHand(.low_standard, "Jh3hKhTsKcJdKs")});
+        try testing.expectFmt("Straight TJQKA", "{f}",       .{evaluateHand(.short, "AcKcQsJsTs")});
+        try testing.expectFmt("Flush KJT98", "{f}",          .{evaluateHand(.short, "KdJd8dTd9h6d9dQs")});
+        try testing.expectFmt("Two Pair KK44T", "{f}",       .{evaluateHand(.low, "Kh4h4dKsTd4c")});
+        try testing.expectFmt("Straight A6789", "{f}",       .{evaluateHand(.short, "As9cJs7s8d6h9s7d")});
+        try testing.expectFmt("One Pair AAJ87", "{f}",       .{evaluateHand(.short, "AsAcJs7s8d")});
+        try testing.expectFmt("Four Kind 22224", "{f}",      .{evaluateHand(.high, "2c2d2h2s3c3d4c")});
+        try testing.expectFmt("Four Kind 33332", "{f}",      .{evaluateHand(.high, "2c2d2h2s3c3d3h3s")});
+        try testing.expectFmt("Two Pair 77AAQ", "{f}",       .{evaluateHand(.low, "AhQcQdAc7c7d")});
+        try testing.expectFmt("High Card 6543A", "{f}",      .{evaluateHand(.low, "3s4s5s6sAs")});
+        try testing.expectFmt("Full House 55599", "{f}",     .{evaluateHand(.low, "5d9h9d5c5h9s")});
+        try testing.expectFmt("Unqualified Low", "{f}",      .{evaluateHand(.omaha8, "5d5c9h9d5h5s9c2c2s")});
+        try testing.expectFmt("Straight TJQKA", "{f}",       .{evaluateHand(.high, "QdJdTs4c8cKdQcAd")});
+        try testing.expectFmt("Full House 99944", "{f}",     .{evaluateHand(.omaha, "9c9s8c5s4c9d3cTc4h")});
+        try testing.expectFmt("High Card 75432", "{f}",      .{evaluateHand(.low_standard, "2h3d4s5c7h")});
+        try testing.expectFmt("Straight 6789T", "{f}",       .{evaluateHand(.low_standard, "6h7d8s9cTh")});
+        try testing.expectFmt("One Pair 99K52", "{f}",       .{evaluateHand(.low_standard, "Kd2hKh5d9c9h")});
+        try testing.expectFmt("One Pair JJKT3", "{f}",       .{evaluateHand(.low_standard, "Jh3hKhTsKcJdKs")});
         try testing.expectFmt("Straight Flush 56789", "{f}", .{evaluateHand(.low_standard, "5h6h7h8h9h")});
-    }
+    }  // zig fmt: on
 
+    /// display a rank as 3 colon separated binary numbers
     pub const FmtBinary = struct {
         r: Rank,
         pub fn format(f: FmtBinary, w: *Io.Writer) !void {
@@ -388,10 +388,8 @@ pub const Variant = enum(u8) {
     omaha8,
 
     pub fn nCards(v: Variant) u8 {
-        return switch (v) {
-            inline else => |t| @tagName(t)[@tagName(t).len - 1] - '0',
-            .omaha, .omaha8 => 9,
-        };
+        const vint = @backingInt(v);
+        return ([2]u8{ 5 + (vint & 0b11), 9 })[@intFromBool(vint >= @backingInt(Variant.omaha))];
     }
 
     pub const Kind = enum {
@@ -407,10 +405,7 @@ pub const Variant = enum(u8) {
         omaha8,
 
         pub fn nRanks(k: Kind) u8 {
-            return switch (k) {
-                .high, .low, .low_standard, .omaha, .omaha8 => 13,
-                .short => 9,
-            };
+            return ([2]u8{ 13, 9 })[@intFromBool(k == .short)];
         }
 
         pub fn rankKind(k: Kind) Kind {
@@ -425,14 +420,11 @@ pub const Variant = enum(u8) {
     };
 
     pub fn kind(v: Variant) Kind {
-        return @fromBackingInt(@intCast(simd.firstTrue(@Vector(Kind.NTAGS, bool){
-            @backingInt(v) <= @backingInt(Variant.high8),
-            @backingInt(v) <= @backingInt(Variant.short8),
-            @backingInt(v) <= @backingInt(Variant.low8),
-            @backingInt(v) <= @backingInt(Variant.lows8),
-            v == .omaha,
-            true,
-        }).?));
+        return @fromBackingInt(switch (@backingInt(v) / 4) {
+            0, 1, 2, 3 => |n| @truncate(n),
+            4 => @backingInt(Kind.omaha) + @intFromBool(v == .omaha8),
+            else => unreachable,
+        });
     }
 
     test kind {
@@ -456,6 +448,7 @@ pub fn evaluateHand(kind: Variant.Kind, hand: []const u8) Rank {
         .high, .short, .low, .low_standard => {
             const len = @divExact(hand.len, 2);
             assert(0 < len and len <= 8);
+            // infer variant from hand len
             const kind_variants = [4][8]Variant{ // zig fmt: off
                 //       1        2        3        4        5        6        7        8
                 .{  .high5,  .high5,  .high5,  .high5,  .high5,  .high6,  .high7,  .high8 },
@@ -472,7 +465,7 @@ pub const HighLow = enum { high, low };
 
 /// hold_and_board: first 4 cards are hold cards. last 5 cards are board cards.
 ///
-/// mode: low - omaha 8 or better - hands higher than 9432A return category
+/// mode: low - omaha low where hands higher than 9432A return category
 /// `no_qualifying_low`.
 pub fn evaluateOmahaHand(comptime mode: HighLow, hold_and_board: *const [18]u8) Rank {
     var holdids: [4]u8 = undefined;
@@ -486,43 +479,35 @@ pub fn evaluateOmahaHand(comptime mode: HighLow, hold_and_board: *const [18]u8) 
     };
 }
 
-/// load unique combos (4 choose 2 hold and 5 choose 3 board) from ids to masks.
-inline fn loadOmahaIdsToMasks(
-    hold_ids: [4]u8,
-    board_ids: [5]u8,
-    holdcardss: *[6]u64,
-    boardcardss: *[10]u64,
+/// load unique combos (NCARDS choose CHOOSE hold) from ids to masks.
+fn loadIdsToMasks(
+    NCARDS: comptime_int,
+    CHOOSE: comptime_int,
+    ids: [NCARDS]u8,
+    combo_masks: *[ComboIter(NCARDS, CHOOSE).n_combos]u64,
 ) void {
-    comptime var iter4c2 = CombinationIterator(4, 2).init;
-    inline for (holdcardss) |*hcards| {
-        const holdcards = comptime iter4c2.next().?;
-        var holditer = (std.bit_set.Integer(4){ .mask = holdcards }).iterator(.{});
-        hcards.* = @as(u64, 1) << @intCast(hold_ids[holditer.next().?]);
-        hcards.* |= @as(u64, 1) << @intCast(hold_ids[holditer.next().?]);
-        assert(holditer.next() == null);
-    }
-
-    comptime var iter5c3 = CombinationIterator(5, 3).init;
-    inline for (boardcardss) |*bcards| {
-        const boardcards = comptime iter5c3.next().?;
-        var boarditer = (std.bit_set.Integer(64){ .mask = boardcards }).iterator(.{});
-        bcards.* = @as(u64, 1) << @intCast(board_ids[boarditer.next().?]);
-        bcards.* |= @as(u64, 1) << @intCast(board_ids[boarditer.next().?]);
-        bcards.* |= @as(u64, 1) << @intCast(board_ids[boarditer.next().?]);
-        assert(boarditer.next() == null);
+    comptime var comboiter = ComboIter(NCARDS, CHOOSE).init;
+    inline for (combo_masks) |*mask| {
+        var iter = (std.bit_set.Integer(NCARDS){ .mask = comptime comboiter.next().? }).iterator(.{});
+        mask.* = @as(u64, 1) << @intCast(ids[iter.next().?]);
+        inline for (0..CHOOSE - 1) |_| {
+            mask.* |= @as(u64, 1) << @intCast(ids[iter.next().?]);
+        }
+        assert(iter.next() == null);
     }
 }
 
 pub fn evaluateOmahaIdsHigh(hold_ids: [4]u8, board_ids: [5]u8) Rank {
-    var holdcardss: [6]u64 = undefined;
-    var boardcardss: [10]u64 = undefined;
-    loadOmahaIdsToMasks(hold_ids, board_ids, &holdcardss, &boardcardss);
+    var holdcards: [6]u64 = undefined;
+    loadIdsToMasks(4, 2, hold_ids, &holdcards);
+    var boardcards: [10]u64 = undefined;
+    loadIdsToMasks(5, 3, board_ids, &boardcards);
 
     var bestrank = Rank.init(.high_card, 0, 0);
-    inline for (boardcardss) |boardcards| {
+    inline for (boardcards) |bcards| {
         // util.trace(@src(), "bestrank {} board {f}\n", .{ bestrank, Cards.init(.high, boardcards).fmtColor() });
-        inline for (holdcardss) |holdcards| {
-            const cards = holdcards | boardcards;
+        inline for (holdcards) |hcards| {
+            const cards = hcards | bcards;
             bestrank = bestrank.max(evaluateCardsHigh5(13, cards));
         }
     }
@@ -530,9 +515,10 @@ pub fn evaluateOmahaIdsHigh(hold_ids: [4]u8, board_ids: [5]u8) Rank {
 }
 
 pub fn evaluateOmahaIdsLow(hold_ids: [4]u8, board_ids: [5]u8) Rank {
-    var holdcardss: [6]u64 = @splat(0);
-    var boardcardss: [10]u64 = @splat(0);
-    loadOmahaIdsToMasks(hold_ids, board_ids, &holdcardss, &boardcardss);
+    var holdcards: [6]u64 = undefined;
+    loadIdsToMasks(4, 2, hold_ids, &holdcards);
+    var boardcards: [10]u64 = undefined;
+    loadIdsToMasks(5, 3, board_ids, &boardcards);
 
     util.trace(@src(), "evaluateOmahaIdsLow hold: {f} {f}. board: {f} {f}\n", .{
         Cards.fromIdsAny(.low, &hold_ids).fmtColor(),
@@ -543,9 +529,9 @@ pub fn evaluateOmahaIdsLow(hold_ids: [4]u8, board_ids: [5]u8) Rank {
 
     const low_qualifier: u16 = 0b100001111; // 9432A
     var bestrank = low_qualifier;
-    inline for (holdcardss) |holdcards| {
-        inline for (boardcardss) |boardcards| {
-            const cards = holdcards | boardcards;
+    inline for (holdcards) |hcards| {
+        inline for (boardcards) |bcards| {
+            const cards = hcards | bcards;
             const ranks: u16 = @reduce(.Or, @as(u16x4, @bitCast(cards)));
             if (ranks < bestrank and @popCount(ranks) >= 5)
                 bestrank = ranks;
@@ -564,40 +550,45 @@ pub fn evaluateOmahaIdsLow(hold_ids: [4]u8, board_ids: [5]u8) Rank {
     );
 }
 
-/// WARNING: this is likely slower than `evaluateCards` due to ids to mask conversion.
+/// WARNING: this is likely slowed by id to mask conversion. users should prefer
+/// `evaluateCards(v, Cards.parse("...").hand)`.
 ///
 /// ids range from [0,52) when V.kind() is high or low and from [0,36) when small.
-pub fn evaluateIds(V: Variant, ids: []const u8) Rank {
-    return evaluateCards(V, Cards.fromIds(V.kind(), ids).hand);
+pub fn evaluateIds(v: Variant, ids: []const u8) Rank {
+    return evaluateCards(v, Cards.fromIds(v.kind(), ids).hand);
 }
 
 /// cards is a suit major, rank minor mask of card ids, usually [0,52) with suit
 /// ranks aligned to 16 bits.
 ///
-/// For Example: 0b11111 is a 5 card straight flush 2c-6c.
+/// For Example: 0b11111 is a 5 card straight flush 23456 in clubs.
 pub fn evaluateCards(v: Variant, cards: u64) Rank {
     // util.trace(@src(), "v={t} kind={t}\n", .{ v, v.kind() });
     return switch (v.kind()) {
         .high => evaluateCardsHigh(v, cards),
-        .short => evaluateCardsHigh(v, cards).highToShort(),
+        .short => evaluateCardsShort(v, cards),
         .low => evaluateCardsLow(v, cards),
         .low_standard => evaluateCardsLowStandard(v, cards),
         .omaha, .omaha8 => @panic("omaha not available with this api"),
     };
 }
 
-pub fn evaluateCardsHigh(V: Variant, cards: u64) Rank {
-    const nranks = V.kind().nRanks();
-    const ncards = V.nCards();
-    const rank = switch (ncards * 13 + nranks) {
-        5 * 13 + 13 => evaluateCardsHigh5(13, cards),
-        5 * 13 + 9 => evaluateCardsHigh5(9, cards),
-        6 * 13 + 13 => evaluateCardsHigh6(13, cards),
-        6 * 13 + 9 => evaluateCardsHigh6(9, cards),
-        7 * 13 + 13 => evaluateCardsHigh7(13, cards),
-        7 * 13 + 9 => evaluateCardsHigh7(9, cards),
-        8 * 13 + 13 => evaluateCardsHigh8(8, 13, cards),
-        8 * 13 + 9 => evaluateCardsHigh8(8, 9, cards),
+pub fn evaluateCardsShort(v: Variant, cards: u64) Rank {
+    return evaluateCardsHigh(v, cards).highToShort();
+}
+
+pub fn evaluateCardsHigh(v: Variant, cards: u64) Rank {
+    const nranks = v.kind().nRanks();
+    const ncards = v.nCards();
+    const rank = switch (ncards * 16 + nranks) {
+        5 * 16 + 13 => evaluateCardsHigh5(13, cards),
+        5 * 16 + 9 => evaluateCardsHigh5(9, cards),
+        6 * 16 + 13 => evaluateCardsHigh6(13, cards),
+        6 * 16 + 9 => evaluateCardsHigh6(9, cards),
+        7 * 16 + 13 => evaluateCardsHigh7(13, cards),
+        7 * 16 + 9 => evaluateCardsHigh7(9, cards),
+        8 * 16 + 13 => evaluateCardsHigh8(13, cards),
+        8 * 16 + 9 => evaluateCardsHigh8(9, cards),
         else => unreachable,
     };
     if (false) util.trace(@src(),
@@ -607,15 +598,15 @@ pub fn evaluateCardsHigh(V: Variant, cards: u64) Rank {
         \\
         \\
     , .{
-        V,
-        Cards.init(V.kind(), cards).fmtColor(),
-        Cards.init(V.kind(), cards),
+        v,
+        Cards.init(v.kind(), cards).fmtColor(),
+        Cards.init(v.kind(), cards),
         rank,
     });
     return rank;
 }
 
-fn evaluateCardsHigh5(nranks: comptime_int, cards: u64) Rank {
+pub fn evaluateCardsHigh5(nranks: comptime_int, cards: u64) Rank {
     const suits: u13x4 = @intCast(@as(u16x4, @bitCast(cards)));
     const a, const b, const c, const d = suits;
     const a_and_b = a & b;
@@ -662,7 +653,7 @@ fn evaluateCardsHigh5(nranks: comptime_int, cards: u64) Rank {
     }
 }
 
-fn evaluateCardsHigh6(nranks: comptime_int, cards: u64) Rank {
+pub fn evaluateCardsHigh6(nranks: comptime_int, cards: u64) Rank {
     const suits: u13x4 = @intCast(@as(u16x4, @bitCast(cards)));
     const a, const b, const c, const d = suits;
     const a_and_b = a & b;
@@ -715,7 +706,7 @@ fn evaluateCardsHigh6(nranks: comptime_int, cards: u64) Rank {
     }
 }
 
-fn evaluateCardsHigh7(nranks: comptime_int, cards: u64) Rank {
+pub fn evaluateCardsHigh7(nranks: comptime_int, cards: u64) Rank {
     const suits: u13x4 = @intCast(@as(u16x4, @bitCast(cards)));
     const counts: [4]u4 = @popCount(suits);
     if (simd.firstTrue(counts >= @as(u8x4, @splat(5)))) |flushidx| {
@@ -771,7 +762,7 @@ fn evaluateCardsHigh7(nranks: comptime_int, cards: u64) Rank {
     }
 }
 
-fn evaluateCardsHigh8(ncards: comptime_int, nranks: comptime_int, cards: u64) Rank {
+pub fn evaluateCardsHigh8(nranks: comptime_int, cards: u64) Rank {
     const suits: u13x4 = @intCast(@as(u16x4, @bitCast(cards)));
     const counts: [4]u4 = @popCount(suits);
     const flushidx = simd.firstTrue(counts >= @as(u8x4, @splat(5)));
@@ -794,7 +785,7 @@ fn evaluateCardsHigh8(ncards: comptime_int, nranks: comptime_int, cards: u64) Ra
             return .init(.straight, 0, straight);
         }
         return switch (@popCount(pairplus)) {
-            1 => .init(.one_pair, pairplus, dropLowest(ranks & ~pairplus, @intCast(ncards - 5))),
+            1 => .init(.one_pair, pairplus, dropLowest(ranks & ~pairplus, 3)),
             2 => .init(.two_pair, pairplus, keepHighest(ranks & ~pairplus, 1)),
             3 => blk: {
                 const hi = dropLowest(pairplus, 1);
@@ -812,7 +803,7 @@ fn evaluateCardsHigh8(ncards: comptime_int, nranks: comptime_int, cards: u64) Ra
         if (highestStraight(nranks, ranks)) |straight| {
             return .init(.straight, 0, straight);
         }
-        return .init(.high_card, 0, dropLowest(ranks, @intCast(ncards - 5)));
+        return .init(.high_card, 0, dropLowest(ranks, 3));
     }
 
     if (flushidx != null) {
@@ -861,7 +852,7 @@ fn evaluateCardsHigh8(ncards: comptime_int, nranks: comptime_int, cards: u64) Ra
     }
 
     assert(trips != 0);
-    return .init(.three_kind, trips, dropLowest(ranks & ~trips, @intCast(ncards - 5)));
+    return .init(.three_kind, trips, dropLowest(ranks & ~trips, 3));
 }
 
 pub const u16x4 = @Vector(4, u16);
@@ -985,22 +976,15 @@ fn evaluateCardsLowStandardNaive(v: Variant, cards: u64) Rank {
                 ret = .init(.high_card, 0, util.straight_masks13[0]);
         },
         inline 6, 7, 8 => |NCARDS| {
-            comptime var iter = CombinationIterator(NCARDS, 5).init;
-            inline while (comptime iter.next()) |combo_mask| {
-                var combo_iter = (std.bit_set.Integer(64){ .mask = combo_mask }).iterator(.{});
-                var combo_cards = @as(u64, 1) << @intCast(ids[combo_iter.next().?]);
-                combo_cards |= @as(u64, 1) << @intCast(ids[combo_iter.next().?]);
-                combo_cards |= @as(u64, 1) << @intCast(ids[combo_iter.next().?]);
-                combo_cards |= @as(u64, 1) << @intCast(ids[combo_iter.next().?]);
-                combo_cards |= @as(u64, 1) << @intCast(ids[combo_iter.next().?]);
-                assert(combo_iter.next() == null);
+            var combo_cardss: [ComboIter(NCARDS, 5).n_combos]u64 = undefined;
+            loadIdsToMasks(NCARDS, 5, ids[0..NCARDS].*, &combo_cardss);
+            for (combo_cardss) |combo_cards| {
                 var candidate = evaluateCardsHigh5(13, combo_cards);
                 if (candidate.toInt() == Rank.init(.straight, 0, 0).toInt())
                     candidate = .init(.high_card, 0, util.straight_masks13[0]);
                 ret = ret.min(candidate);
                 // util.trace(@src(), "{f} {f} {t} {b}\n", .{ Cards.init(.low_standard, combo_cards).fmtColor(), ret, ret.category, ret.lo });
             }
-            comptime assert(iter.next() == null);
         },
         else => unreachable,
     }
@@ -1012,6 +996,7 @@ test {
     _ = @import("tests.zig");
     _ = Cards;
     _ = Rank;
+    _ = combinations;
 }
 
 const std = @import("std");
@@ -1029,5 +1014,6 @@ const dropHighest = util.dropHighest;
 const keepLowest = util.keepLowest;
 const keepHighest = util.keepHighest;
 const keepHighest5 = util.keepHighest5;
-pub const Cards = @import("Cards.zig");
-const CombinationIterator = @import("combinations.zig").CombinationIterator;
+
+const combinations = @import("combinations.zig");
+const ComboIter = combinations.Iterator;

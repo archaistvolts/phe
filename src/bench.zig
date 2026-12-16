@@ -19,7 +19,7 @@ pub fn main(init: std.process.Init) !void {
     switch (options.bench_target) {
         .phe_c => {
             for (0..NHANDS_TOTAL) |_| {
-                CombinationIterator(R * 4, C).randomIds(random, buf[0..C]);
+                combinations.Iterator(R * 4, C).randomIds(random, buf[0..C]);
                 mem.doNotOptimizeAway(phe_c.evaluateNCards(C, R, buf[0..C].*));
             }
         },
@@ -27,16 +27,16 @@ pub fn main(init: std.process.Init) !void {
             for (0..NHANDS_TOTAL) |_| {
                 switch (kind) {
                     .high, .short, .low, .low_standard => {
-                        const mask = ev.Cards.fromPackedMask(R, CombinationIterator(R * 4, C)
+                        const mask = ev.Cards.fromPackedMask(R, combinations.Iterator(R * 4, C)
                             .randomHandMask(random));
                         mem.doNotOptimizeAway(ev.evaluateCards(V, mask));
                     },
                     .omaha => {
-                        CombinationIterator(R * 4, C).randomIds(random, buf[0..9]);
+                        combinations.Iterator(R * 4, C).randomIds(random, buf[0..9]);
                         mem.doNotOptimizeAway(ev.evaluateOmahaIdsHigh(buf[0..4].*, buf[4..9].*));
                     },
                     .omaha8 => {
-                        CombinationIterator(R * 4, C).randomIds(random, buf[0..9]);
+                        combinations.Iterator(R * 4, C).randomIds(random, buf[0..9]);
                         mem.doNotOptimizeAway(ev.evaluateOmahaIdsLow(buf[0..4].*, buf[4..9].*));
                     },
                 }
@@ -44,7 +44,7 @@ pub fn main(init: std.process.Init) !void {
         },
         .@"eval-parse" => {
             for (0..NHANDS_TOTAL) |_| {
-                CombinationIterator(R * 4, C).randomNames(
+                combinations.Iterator(R * 4, C).randomNames(
                     random,
                     buf[0 .. C * 2],
                     ev.Cards.rank_names[@backingInt(kind.rankKind())][1],
@@ -96,4 +96,4 @@ const std = @import("std");
 const mem = std.mem;
 const ev = @import("evaluator.zig");
 const options = @import("build-options");
-const CombinationIterator = @import("combinations.zig").CombinationIterator;
+const combinations = @import("combinations.zig");
