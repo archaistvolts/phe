@@ -2,8 +2,7 @@
 //!
 //! ```
 //! 64              48              32              16               0
-//!      6    .    5    .    4    .    3    .    2    .    1    .    0
-//!   ---sssssssssssss---hhhhhhhhhhhhh---ddddddddddddd---ccccccccccccc
+//!   ...sssssssssssss...hhhhhhhhhhhhh...ddddddddddddd...ccccccccccccc
 //! ```
 
 hand: u64,
@@ -17,7 +16,7 @@ pub fn init(kind: ev.Variant.Kind, cards: u64) Cards {
 
 /// ids are assumed packed [0,52).
 pub fn fromIds(kind: ev.Variant.Kind, ids: []const u8) Cards {
-    return init(kind, convertPackedMask(kind.nRanks(), fromIdsAny(kind, ids)));
+    return init(kind, fromPackedMask(kind.nRanks(), fromIdsAny(kind, ids).hand));
 }
 
 /// ids may be packed [0,52) or padded [0,64) with suits starting at multiples of 16.
@@ -34,11 +33,11 @@ pub fn toIds(packed_cards: u64, ids: []u8) !void {
     const bits = std.bit_set.Integer(64){ .mask = packed_cards };
     var iter = bits.iterator(.{});
     for (ids) |*id|
-        id.* = @intCast(iter.next() orelse return error.BufferSize);
+        id.* = @intCast(iter.next() orelse return error.OutOfMemory);
 }
 
 /// convert a packed mask to a 16 bit aligned mask
-pub fn convertPackedMask(nranks: u8, packed_mask: u64) u64 {
+pub fn fromPackedMask(nranks: u8, packed_mask: u64) u64 {
     switch (nranks) {
         inline 13, 9 => |R| {
             const uR = @Int(.unsigned, R);
@@ -100,7 +99,7 @@ pub fn parse(kind: ev.Variant.Kind, text: []const u8) Cards {
         &ranks_suits_tbl,
         &ranks_suits_tbl_short,
         &ranks_suits_tbl_low,
-    })[@backingInt(kind.base())];
+    })[@backingInt(kind.rankKind())];
     const nranks = kind.nRanks();
     for (std.mem.bytesAsSlice([2]u8, text)) |pair| {
         const rcsc = @as(@Vector(2, u8), pair) -% @as(@Vector(2, u8), @splat('2'));
@@ -197,7 +196,7 @@ pub fn suitName(suit: u2, case: Case) u8 {
 /// rank: [0,R)
 pub fn rankName(kind: ev.Variant.Kind, rank: u8, case: Case) u8 {
     assert(rank < kind.nRanks());
-    return rank_names[@backingInt(kind.base())][@intFromBool(case == .upper)][rank];
+    return rank_names[@backingInt(kind.rankKind())][@intFromBool(case == .upper)][rank];
 }
 
 pub fn suitVtEscape(suit: u2) []const u8 {

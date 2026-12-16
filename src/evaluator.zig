@@ -44,6 +44,16 @@ pub const Category = enum(u6) {
     one_pair_low,
     high_card_low,
 
+    straight_flush_lows,
+    four_kind_lows,
+    full_house_lows,
+    flush_lows,
+    straight_lows,
+    three_kind_lows,
+    two_pair_lows,
+    one_pair_lows,
+    high_card_lows,
+
     pub const descriptions = [9][]const u8{
         "High Card",
         "One Pair",
@@ -65,19 +75,22 @@ pub const Category = enum(u6) {
     }
 
     pub fn kind(cat: Category) Variant.Kind {
-        return @fromBackingInt(std.simd.firstTrue(@Vector(3, bool){
+        return @fromBackingInt(std.simd.firstTrue(@Vector(5, bool){
             @backingInt(cat) <= @backingInt(Category.straight_flush),
             @backingInt(cat) <= @backingInt(Category.straight_flush_short),
+            @backingInt(cat) <= @backingInt(Category.high_card_low),
+            @backingInt(cat) <= @backingInt(Category.high_card_lows),
             true,
         }).?);
     }
 
     const NFIELDS = @typeInfo(Category).@"enum".field_names.len;
-    const GROUP_SIZE = @divExact(NFIELDS, 3);
+    const GROUP_SIZE = @divExact(NFIELDS, 4);
 
     pub fn format(cat: Category, w: *std.Io.Writer) !void {
         const index = switch (cat.kind()) {
             .low => (GROUP_SIZE - 1) - (@backingInt(cat) - @backingInt(Category.unqualified_low)),
+            .low_standard => (GROUP_SIZE - 1) - (@backingInt(cat) - @backingInt(Category.straight_flush_lows)),
             .high, .omaha, .omaha8 => @backingInt(cat),
             .short => switch (cat) {
                 .full_house_short => 6,
@@ -118,6 +131,10 @@ pub const Rank = packed struct(u32) {
         return @fromBackingInt(@max(@backingInt(r1), @backingInt(r2)));
     }
 
+    pub fn min(r1: Rank, r2: Rank) Rank {
+        return @fromBackingInt(@min(@backingInt(r1), @backingInt(r2)));
+    }
+
     pub fn orderInt(r1: Rank, r2: Rank) i2 {
         assert(r1.category.kind() == r2.category.kind());
         return switch (math.order(@backingInt(r1), @backingInt(r2))) {
@@ -149,42 +166,59 @@ pub const Rank = packed struct(u32) {
             .hi = r.hi,
             .lo = r.lo,
             .category = switch (r.category) {
-                .high_card_short,
-                .one_pair_short,
-                .two_pair_short,
-                .three_kind_short,
-                .straight_short,
-                .flush_short,
-                .full_house_short,
-                .four_kind_short,
-                .straight_flush_short,
-
-                .four_kind_low,
-                .three_kind_low,
-                .full_house_low,
-                .two_pair_low,
-                .one_pair_low,
-                .high_card_low,
-                ._flush_low,
-                ._straight_low,
-                .unqualified_low,
-                => unreachable,
-                inline else => |t| @field(Category, @tagName(t) ++ "_short"),
+                inline .high_card,
+                .one_pair,
+                .two_pair,
+                .three_kind,
+                .straight,
+                .flush,
+                .full_house,
+                .four_kind,
+                .straight_flush,
+                => |t| @field(Category, @tagName(t) ++ "_short"),
+                inline else => unreachable,
             },
         };
     }
 
-    /// wrapping negate hi and lo to reverse ordering.  also works for low to high.
+    /// convert category from high to low_standard. wrapping negate hi and lo to
+    /// reverse ordering.
+    pub fn highToLowStandard(r: Rank) Rank {
+        assert(r.category.kind() == .high); // only convert high to low_standard
+        return .{
+            .hi = -%r.hi,
+            .lo = -%r.lo,
+            .category = switch (r.category) {
+                inline .high_card,
+                .one_pair,
+                .two_pair,
+                .three_kind,
+                .straight,
+                .flush,
+                .full_house,
+                .four_kind,
+                .straight_flush,
+                => |t| @field(Category, @tagName(t) ++ "_lows"),
+                inline else => unreachable,
+            },
+        };
+    }
+
+    /// wrapping negate hi and lo to reverse ordering. asserts category is low
+    /// or low_standard.
     pub fn highToLow(r: Rank) Rank {
-        assert(r.category.kind() == .low); // only convert low
+        assert(switch (r.category.kind()) {
+            .low, .low_standard => true,
+            else => false,
+        });
         return .init(r.category, -%r.hi, -%r.lo);
     }
 
     pub fn format(rank: Rank, w: *Io.Writer) !void {
-        var r: Rank = if (rank.category.kind() == .low)
-            rank.highToLow()
-        else
-            rank;
+        var r: Rank = switch (rank.category.kind()) {
+            .low, .low_standard => rank.highToLow(),
+            else => rank,
+        };
 
         if (r.category != .unqualified_low)
             try w.print("{f} ", .{r.category});
@@ -194,6 +228,7 @@ pub const Rank = packed struct(u32) {
             .high_card,
             .high_card_short,
             .high_card_low,
+            .high_card_lows,
             => {
                 try w.print("{c}", .{Cards.rankName(kind, 12 - @clz(r.lo), .upper)});
                 inline for (0..4) |_| {
@@ -204,6 +239,7 @@ pub const Rank = packed struct(u32) {
             .one_pair,
             .one_pair_short,
             .one_pair_low,
+            .one_pair_lows,
             => {
                 try w.print("{c}{0c}{1c}", .{
                     Cards.rankName(kind, 12 - @clz(r.hi), .upper),
@@ -217,6 +253,7 @@ pub const Rank = packed struct(u32) {
             .two_pair,
             .two_pair_short,
             .two_pair_low,
+            .two_pair_lows,
             => {
                 try w.print("{c}{0c}", .{Cards.rankName(kind, 12 - @clz(r.hi), .upper)});
                 r.hi = dropHighest(r.hi, 1);
@@ -228,6 +265,7 @@ pub const Rank = packed struct(u32) {
             .three_kind,
             .three_kind_short,
             .three_kind_low,
+            .three_kind_lows,
             => {
                 try w.print("{c}{0c}{0c}{1c}", .{
                     Cards.rankName(kind, 12 - @clz(r.hi), .upper),
@@ -238,6 +276,7 @@ pub const Rank = packed struct(u32) {
             },
             .flush,
             .flush_short,
+            .flush_lows,
             => {
                 try w.print("{c}", .{Cards.rankName(kind, 12 - @clz(r.lo), .upper)});
                 inline for (0..4) |_| {
@@ -248,7 +287,9 @@ pub const Rank = packed struct(u32) {
             .straight,
             .straight_flush,
             .straight_short,
+            .straight_lows,
             .straight_flush_short,
+            .straight_flush_lows,
             => {
                 const rank_names = Cards.rank_names[@intFromBool(kind == .short)][1];
                 switch (r.lo) {
@@ -259,6 +300,7 @@ pub const Rank = packed struct(u32) {
             .full_house,
             .full_house_short,
             .full_house_low,
+            .full_house_lows,
             => try w.print("{c}{0c}{0c}{1c}{1c}", .{
                 Cards.rankName(kind, 12 - @clz(r.hi), .upper),
                 Cards.rankName(kind, 12 - @clz(r.lo), .upper),
@@ -266,12 +308,13 @@ pub const Rank = packed struct(u32) {
             .four_kind,
             .four_kind_short,
             .four_kind_low,
+            .four_kind_lows,
             => try w.print("{c}{0c}{0c}{0c}{1c}", .{
                 Cards.rankName(kind, 12 - @clz(r.hi), .upper),
                 Cards.rankName(kind, @ctz(r.lo), .upper),
             }),
             .unqualified_low => try w.writeAll("Unqualified Low"),
-            else => unreachable,
+            ._flush_low, ._straight_low => unreachable,
         }
         if (false) {
             try w.writeByte(' ');
@@ -298,6 +341,11 @@ pub const Rank = packed struct(u32) {
         try testing.expectFmt("Unqualified Low", "{f}", .{evaluateOmahaHand(.low, "5d5c9h9d5h5s9c2c2s")});
         try testing.expectFmt("Straight TJQKA", "{f}", .{evaluateHand(.high, "QdJdTs4c8cKdQcAd")});
         try testing.expectFmt("Full House 99944", "{f}", .{evaluateHand(.omaha, "9c9s8c5s4c9d3cTc4h")});
+        try testing.expectFmt("High Card 75432", "{f}", .{evaluateHand(.low_standard, "2h3d4s5c7h")});
+        try testing.expectFmt("Straight 6789T", "{f}", .{evaluateHand(.low_standard, "6h7d8s9cTh")});
+        try testing.expectFmt("One Pair 99K52", "{f}", .{evaluateHand(.low_standard, "Kd2hKh5d9c9h")});
+        try testing.expectFmt("One Pair JJKT3", "{f}", .{evaluateHand(.low_standard, "Jh3hKhTsKcJdKs")});
+        try testing.expectFmt("Straight Flush 56789", "{f}", .{evaluateHand(.low_standard, "5h6h7h8h9h")});
     }
 
     pub const FmtBinary = struct {
@@ -330,6 +378,11 @@ pub const Variant = enum(u8) {
     low6,
     low7,
     low8,
+    /// Low standard. 52 card deck with aces always high.  With straights and flushes.
+    lows5,
+    lows6,
+    lows7,
+    lows8,
     /// 52 card deck with omaha rules.  Hands must use exactly 2 hold cards and 3 board cards.
     omaha,
     omaha8,
@@ -344,21 +397,25 @@ pub const Variant = enum(u8) {
     pub const Kind = enum {
         // WARNING: changing order will break Variant.kind() and others.
         high,
+        /// without ranks 2,3,4,5 and flush beats a full house. like shortdeck.
         short,
+        /// aces are always low with no straights or flushes. like razz.
         low,
+        /// aces are always high. straights and flushes count. like lowball or deuce to seven.
+        low_standard,
         omaha,
         omaha8,
 
         pub fn nRanks(k: Kind) u8 {
             return switch (k) {
-                .high, .low, .omaha, .omaha8 => 13,
+                .high, .low, .low_standard, .omaha, .omaha8 => 13,
                 .short => 9,
             };
         }
 
-        pub fn base(k: Kind) Kind {
+        pub fn rankKind(k: Kind) Kind {
             return switch (k) {
-                .omaha => .high,
+                .omaha, .low_standard => .high,
                 .omaha8 => .low,
                 else => k,
             };
@@ -372,7 +429,8 @@ pub const Variant = enum(u8) {
             @backingInt(v) <= @backingInt(Variant.high8),
             @backingInt(v) <= @backingInt(Variant.short8),
             @backingInt(v) <= @backingInt(Variant.low8),
-            @backingInt(v) == @backingInt(Variant.omaha),
+            @backingInt(v) <= @backingInt(Variant.lows8),
+            v == .omaha,
             true,
         }).?));
     }
@@ -395,14 +453,15 @@ pub fn evaluateHand(kind: Variant.Kind, hand: []const u8) Rank {
     switch (kind) {
         .omaha => return evaluateOmahaHand(.high, hand[0..18]),
         .omaha8 => return evaluateOmahaHand(.low, hand[0..18]),
-        .high, .short, .low => {
+        .high, .short, .low, .low_standard => {
             const len = @divExact(hand.len, 2);
             assert(0 < len and len <= 8);
-            const kind_variants = [3][8]Variant{ // zig fmt: off
+            const kind_variants = [4][8]Variant{ // zig fmt: off
                 //       1        2        3        4        5        6        7        8
                 .{  .high5,  .high5,  .high5,  .high5,  .high5,  .high6,  .high7,  .high8 },
                 .{ .short5, .short5, .short5, .short5, .short5, .short6, .short7, .short8 },
                 .{   .low5,   .low5,   .low5,   .low5,   .low5,   .low6,   .low7,   .low8 },
+                .{  .lows5,  .lows5,  .lows5,  .lows5,  .lows5,  .lows6,  .lows7,  .lows8 },
             };  // zig fmt: on
             return evaluateCards(kind_variants[@backingInt(kind)][len - 1], Cards.parse(kind, hand).hand);
         },
@@ -516,11 +575,13 @@ pub fn evaluateIds(V: Variant, ids: []const u8) Rank {
 /// ranks aligned to 16 bits.
 ///
 /// For Example: 0b11111 is a 5 card straight flush 2c-6c.
-pub fn evaluateCards(V: Variant, cards: u64) Rank {
-    return switch (V.kind()) {
-        .high => evaluateCardsHigh(V, cards),
-        .short => evaluateCardsHigh(V, cards).highToShort(),
-        .low => evaluateCardsLow(V, cards),
+pub fn evaluateCards(v: Variant, cards: u64) Rank {
+    // util.trace(@src(), "v={t} kind={t}\n", .{ v, v.kind() });
+    return switch (v.kind()) {
+        .high => evaluateCardsHigh(v, cards),
+        .short => evaluateCardsHigh(v, cards).highToShort(),
+        .low => evaluateCardsLow(v, cards),
+        .low_standard => evaluateCardsLowStandard(v, cards),
         .omaha, .omaha8 => @panic("omaha not available with this api"),
     };
 }
@@ -807,15 +868,18 @@ pub const u16x4 = @Vector(4, u16);
 pub const u13x4 = @Vector(4, u13);
 pub const u8x4 = @Vector(4, u8);
 
-/// Evaluate cards with low rules where there are no straights or flushes, ace
-/// is always low, there are 13 ranks, and A2345 is the best possible hand.
+/// Evaluate cards with razz low rules where there are no straights or flushes,
+/// ace is always low, there are 13 ranks, and A2345 is the best possible hand.
 ///
 /// Returned Rank hi and lo integers are inverted with the `-%` operator so that
 /// low hands sort higher.
-pub fn evaluateCardsLow(V: Variant, cards: u64) Rank {
-    const kind = V.kind();
-    assert(kind == .low or kind == .omaha8);
-    const ncards: u5 = @truncate(V.nCards());
+pub fn evaluateCardsLow(v: Variant, cards: u64) Rank {
+    const kind = v.kind();
+    assert(switch (kind) {
+        .low, .omaha8 => true,
+        else => false,
+    });
+    const ncards: u5 = @truncate(v.nCards());
     const suits: u13x4 = @intCast(@as(u16x4, @bitCast(cards)));
     assert(@reduce(.Add, @popCount(suits)) == ncards);
 
@@ -834,19 +898,20 @@ pub fn evaluateCardsLow(V: Variant, cards: u64) Rank {
     const ranks = a_or_b | c_or_d;
     const nranks = @popCount(ranks);
     if (false) util.trace(@src(),
-        \\V                 :{t}
+        \\v                 :{t}
         \\cards             :{f}
+        \\nranks            :{}
         // \\                  :---As    8     2---Ah    8     2---Ad    8     2---Ac    8     2
         // \\                  :{b:0>64}
         \\
     , .{
-        V,
+        v,
         Cards.init(kind, cards).fmtColor(),
+        nranks,
     });
 
     const ret: Rank = switch (nranks) {
         5...8 => .init(.high_card_low, 0, dropHighest(ranks, @truncate(nranks - 5))),
-        // inline 5...8 => |N| .init(.high_card_low, 0, dropHighest(ranks, N - 5)),
         4 => blk: {
             if (ncards == 5)
                 break :blk .init(.one_pair_low, pairplus & ~tripplus, ranks)
@@ -893,6 +958,54 @@ pub fn evaluateCardsLow(V: Variant, cards: u64) Rank {
     };
     if (false) util.trace(@src(), "ret               :{f}\n\n", .{ret.highToLow()});
     return ret.highToLow();
+}
+
+/// Evaluate cards with deuce to seven, standard low rules where there are
+/// straights and flushes, ace is always high, there are 13 ranks, and 23457 is
+/// the best possible hand.
+///
+/// Returned Rank hi and lo integers are inverted with the `-%` operator so that
+/// low hands sort higher.
+pub fn evaluateCardsLowStandard(v: Variant, cards: u64) Rank {
+    return evaluateCardsLowStandardNaive(v, cards);
+}
+
+/// a naive implementation which checks each 5 card combo in cards and selects
+/// the minimum result from evaluateCardsHigh5().
+fn evaluateCardsLowStandardNaive(v: Variant, cards: u64) Rank {
+    const ncards: u5 = @truncate(v.nCards());
+    var ids: [8]u8 = undefined;
+    assert(ncards <= 8);
+    Cards.toIds(cards, ids[0..ncards]) catch unreachable;
+    var ret: Rank = .init(.straight_flush, math.maxInt(u13), math.maxInt(u13));
+    switch (ncards) {
+        5 => {
+            ret = evaluateCardsHigh5(13, cards);
+            if (ret.toInt() == Rank.init(.straight, 0, 0).toInt())
+                ret = .init(.high_card, 0, util.straight_masks13[0]);
+        },
+        inline 6, 7, 8 => |NCARDS| {
+            comptime var iter = CombinationIterator(NCARDS, 5).init;
+            inline while (comptime iter.next()) |combo_mask| {
+                var combo_iter = (std.bit_set.Integer(64){ .mask = combo_mask }).iterator(.{});
+                var combo_cards = @as(u64, 1) << @intCast(ids[combo_iter.next().?]);
+                combo_cards |= @as(u64, 1) << @intCast(ids[combo_iter.next().?]);
+                combo_cards |= @as(u64, 1) << @intCast(ids[combo_iter.next().?]);
+                combo_cards |= @as(u64, 1) << @intCast(ids[combo_iter.next().?]);
+                combo_cards |= @as(u64, 1) << @intCast(ids[combo_iter.next().?]);
+                assert(combo_iter.next() == null);
+                var candidate = evaluateCardsHigh5(13, combo_cards);
+                if (candidate.toInt() == Rank.init(.straight, 0, 0).toInt())
+                    candidate = .init(.high_card, 0, util.straight_masks13[0]);
+                ret = ret.min(candidate);
+                // util.trace(@src(), "{f} {f} {t} {b}\n", .{ Cards.init(.low_standard, combo_cards).fmtColor(), ret, ret.category, ret.lo });
+            }
+            comptime assert(iter.next() == null);
+        },
+        else => unreachable,
+    }
+    util.trace(@src(), "{f}: {f}\n", .{ Cards.init(.low_standard, cards).fmtColor(), ret });
+    return ret.highToLowStandard();
 }
 
 test {

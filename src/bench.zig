@@ -26,8 +26,8 @@ pub fn main(init: std.process.Init) !void {
         .eval => {
             for (0..NHANDS_TOTAL) |_| {
                 switch (kind) {
-                    .high, .short, .low => {
-                        const mask = ev.Cards.convertPackedMask(R, CombinationIterator(R * 4, C)
+                    .high, .short, .low, .low_standard => {
+                        const mask = ev.Cards.fromPackedMask(R, CombinationIterator(R * 4, C)
                             .randomHandMask(random));
                         mem.doNotOptimizeAway(ev.evaluateCards(V, mask));
                     },
@@ -47,7 +47,7 @@ pub fn main(init: std.process.Init) !void {
                 CombinationIterator(R * 4, C).randomNames(
                     random,
                     buf[0 .. C * 2],
-                    ev.Cards.rank_names[@backingInt(kind.base())][1],
+                    ev.Cards.rank_names[@backingInt(kind.rankKind())][1],
                     ev.Cards.suit_names[0],
                 );
                 mem.doNotOptimizeAway(ev.evaluateHand(V.kind(), buf[0 .. C * 2]));

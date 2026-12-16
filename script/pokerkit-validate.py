@@ -10,8 +10,9 @@ from pokerkit import (
     RegularLowHand,
     OmahaHoldemHand,
     OmahaEightOrBetterLowHand,
+    StandardLowHand,
+    ShortDeckHoldemHand,
 )
-from pokerkit.hands import ShortDeckHoldemHand
 
 BIN = "./zig-out/bin/poker-eval"
 TRIALS = 1_000_000
@@ -106,7 +107,7 @@ def test_omaha(mode):
     check(mode, refa, refb, "".join(holea) + "".join(board), "".join(holeb) + "".join(board))
 
 for i in range(TRIALS):
-    game = rng.choice(("high", "low", "short", "omaha", "omaha8"))
+    game = rng.choice(("high", "low", "short", "omaha", "omaha8", "low_standard"))
     if i % 1000 == 0: print(f"{i}")
 
     if game == "high":
@@ -117,6 +118,8 @@ for i in range(TRIALS):
         test_cards("short", ShortDeckHoldemHand, rng.randint(5, 8))
     elif game == "omaha" or game == "omaha8":
         test_omaha(game)
+    elif game == "low_standard":
+        test_cards("low_standard", StandardLowHand, rng.randint(5, 8))
     else:
         assert(False) # test_omaha(game)
 

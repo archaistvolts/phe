@@ -46,6 +46,10 @@ runBench3() {
     variant=low6   target2=eval       runBench2
     variant=low7   target2=eval       runBench2
     variant=low8   target2=eval       runBench2
+    variant=lows5   target2=eval      runBench2
+    variant=lows6   target2=eval      runBench2
+    variant=lows7   target2=eval      runBench2
+    variant=lows8   target2=eval      runBench2
     variant=omaha  target2=eval       runBench2
     variant=omaha8 target2=eval       runBench2
 
