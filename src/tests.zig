@@ -235,7 +235,7 @@ fn checkRankOrder(
     comptime l: []const u8,
     comptime r: []const u8,
     comptime b: []const u8,
-    order: std.math.Order,
+    order: math.Order,
 ) !void {
     const lhand = b ++ l;
     const rhand = b ++ r;
@@ -250,7 +250,7 @@ fn checkRankOrder(
             .{ V, lcards.fmtColor(), lcards, lrank, rcards.fmtColor(), rcards, rrank },
         );
     }
-    try testing.expectEqual(order, std.math.order(lrank.toInt(), rrank.toInt()));
+    try testing.expectEqual(order, math.order(lrank.toInt(), rrank.toInt()));
 }
 
 inline fn makeFlush(comptime ascii_ranks: []const u8) [ascii_ranks.len * 2]u8 {
@@ -270,14 +270,10 @@ inline fn makeNonFlush(comptime ascii_ranks: []const u8) [ascii_ranks.len * 2]u8
 }
 
 const std = @import("std");
-const Io = std.Io;
-const mem = std.mem;
+const testing = std.testing;
 const math = std.math;
+const assert = std.debug.assert;
 const ev = @import("evaluator.zig");
 const Card = ev.Card;
 const Cards = ev.Cards;
 const Rank = ev.Rank;
-const util = @import("util.zig");
-const assert = std.debug.assert;
-const options = @import("build-options");
-const testing = std.testing;

@@ -53,41 +53,43 @@ pub fn fromPackedMask(nranks: u8, packed_mask: u64) u64 {
     }
 }
 
+/// 67 - large enough for any char from '2'...'t'. includes upper case chars
+/// intentionally for simpler codegen.
 const TBL_LEN = 't' - '2' + 1;
-// ranks range from 0 to 13 and suits start from 16.
+/// ranks range from 0 to 13 and suits start from 16.
 const ranks_suits_tbl: [TBL_LEN]u8 = table: {
     var table: [TBL_LEN]u8 = @splat(255);
-    for (ev.Cards.rank_names_high[0], 0..) |c, i|
+    for (rank_names_high[0], 0..) |c, i|
         table[c - '2'] = i;
-    for (ev.Cards.rank_names_high[1], 0..) |c, i|
+    for (rank_names_high[1], 0..) |c, i|
         table[c - '2'] = i;
-    for (ev.Cards.suit_names[0], 1..) |c, i|
+    for (suit_names[0], 1..) |c, i|
         table[c - '2'] = i * 16;
-    for (ev.Cards.suit_names[1], 1..) |c, i|
+    for (suit_names[1], 1..) |c, i|
         table[c - '2'] = i * 16;
     break :table table;
 };
 const ranks_suits_tbl_short: [TBL_LEN]u8 = table: {
     var table: [TBL_LEN]u8 = @splat(255);
-    for (ev.Cards.rank_names_short[0], 0..) |c, i|
+    for (rank_names_short[0], 0..) |c, i|
         table[c - '2'] = i;
-    for (ev.Cards.rank_names_short[1], 0..) |c, i|
+    for (rank_names_short[1], 0..) |c, i|
         table[c - '2'] = i;
-    for (ev.Cards.suit_names[0], 1..) |c, i|
+    for (suit_names[0], 1..) |c, i|
         table[c - '2'] = i * 16;
-    for (ev.Cards.suit_names[1], 1..) |c, i|
+    for (suit_names[1], 1..) |c, i|
         table[c - '2'] = i * 16;
     break :table table;
 };
 const ranks_suits_tbl_low: [TBL_LEN]u8 = table: {
     var table: [TBL_LEN]u8 = @splat(255);
-    for (ev.Cards.rank_names_low[0], 0..) |c, i|
+    for (rank_names_low[0], 0..) |c, i|
         table[c - '2'] = i;
-    for (ev.Cards.rank_names_low[1], 0..) |c, i|
+    for (rank_names_low[1], 0..) |c, i|
         table[c - '2'] = i;
-    for (ev.Cards.suit_names[0], 1..) |c, i|
+    for (suit_names[0], 1..) |c, i|
         table[c - '2'] = i * 16;
-    for (ev.Cards.suit_names[1], 1..) |c, i|
+    for (suit_names[1], 1..) |c, i|
         table[c - '2'] = i * 16;
     break :table table;
 };
