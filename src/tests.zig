@@ -164,21 +164,21 @@ test "low validate" {
 
 test "lowstandard" {
     try testing.expectEqual(.one_pair_lows, ev.evaluateHand(.low_standard, "7h8s6hTh9d8h").category);
-    try checkRankOrder(.lows6, "7h8s6hTh9d8h", "9c2h2d4d5hJc", "", .lt);
-    try checkRankOrder(.lows5, "9h6d5d7c8h", "KhAs4sThAc", "", .lt);
-    try checkRankOrder(.lows7, &makeNonFlush("2247QQA"), &makeNonFlush("6789TJQ"), "", .lt);
-    try checkRankOrder(.lows5, "Js8s8dAh8c", "7d5d8hTs3h", "", .lt);
+    try checkRankOrder(.lowstd6, "7h8s6hTh9d8h", "9c2h2d4d5hJc", "", .lt);
+    try checkRankOrder(.lowstd5, "9h6d5d7c8h", "KhAs4sThAc", "", .lt);
+    try checkRankOrder(.lowstd7, &makeNonFlush("2247QQA"), &makeNonFlush("6789TJQ"), "", .lt);
+    try checkRankOrder(.lowstd5, "Js8s8dAh8c", "7d5d8hTs3h", "", .lt);
     try testing.expectEqual(.high_card_lows, ev.evaluateHand(.low_standard, "Kh9c8c5d3h2h9h5h").category);
-    try checkRankOrder(.lows8, "9d7cAcJdJcKs8dQd", "Kh9c8c5d3h2h9h5h", "", .lt);
-    try checkRankOrder(.lows8, &makeNonFlush("22345"), &makeNonFlush("A2345"), "", .lt);
-    try checkRankOrder(.lows8, &makeFlush("23456"), &makeFlush("23457"), "", .lt);
+    try checkRankOrder(.lowstd8, "9d7cAcJdJcKs8dQd", "Kh9c8c5d3h2h9h5h", "", .lt);
+    try checkRankOrder(.lowstd8, &makeNonFlush("22345"), &makeNonFlush("A2345"), "", .lt);
+    try checkRankOrder(.lowstd8, &makeFlush("23456"), &makeFlush("23457"), "", .lt);
     try testing.expectEqual(.straight_flush_lows, ev.evaluateHand(.low_standard, &makeFlush("23456")).category);
-    try checkRankOrder(.lows6, "TdAh4h4sThAs", "9hAdJc8cQs9d", "", .lt);
-    try checkRankOrder(.lows6, "6s5cTs6cTd9h", "AhAc3dJs4s4d", "", .lt);
-    try checkRankOrder(.lows6, "Kd2hKh5d9c9h", "8hAhQcTd5cTc", "", .lt);
+    try checkRankOrder(.lowstd6, "TdAh4h4sThAs", "9hAdJc8cQs9d", "", .lt);
+    try checkRankOrder(.lowstd6, "6s5cTs6cTd9h", "AhAc3dJs4s4d", "", .lt);
+    try checkRankOrder(.lowstd6, "Kd2hKh5d9c9h", "8hAhQcTd5cTc", "", .lt);
     try testing.expectEqual(.two_pair_lows, ev.evaluateHand(.low_standard, &makeNonFlush("666KKQ")).category);
     try testing.expectEqual(.one_pair_lows, ev.evaluateHand(.low_standard, &makeNonFlush("KKKJJ3T")).category);
-    try checkRankOrder(.lows6, "9c6c7c8c5c", "KhQc4sKdTd", "", .lt);
+    try checkRankOrder(.lowstd6, "9c6c7c8c5c", "KhQc4sKdTd", "", .lt);
 }
 
 test "omaha" {

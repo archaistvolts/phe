@@ -29,29 +29,29 @@ runBench2() {
 }
 
 runBench3() {
-    variant=high5  target2=$target1   runBench2
-    variant=high6  target2=$target1   runBench2
-    variant=high7  target2=$target1   runBench2
-    variant=omaha  target2=$target1   runBench2
+    variant=high5   target2=$target1   runBench2
+    variant=high6   target2=$target1   runBench2
+    variant=high7   target2=$target1   runBench2
+    variant=omaha   target2=$target1   runBench2
 
-    variant=high5  target2=eval       runBench2
-    variant=high6  target2=eval       runBench2
-    variant=high7  target2=eval       runBench2
-    variant=high8  target2=eval       runBench2
-    variant=short5 target2=eval       runBench2
-    variant=short6 target2=eval       runBench2
-    variant=short7 target2=eval       runBench2
-    variant=short8 target2=eval       runBench2
-    variant=low5   target2=eval       runBench2
-    variant=low6   target2=eval       runBench2
-    variant=low7   target2=eval       runBench2
-    variant=low8   target2=eval       runBench2
-    variant=lows5   target2=eval      runBench2
-    variant=lows6   target2=eval      runBench2
-    variant=lows7   target2=eval      runBench2
-    variant=lows8   target2=eval      runBench2
-    variant=omaha  target2=eval       runBench2
-    variant=omaha8 target2=eval       runBench2
+    variant=high5   target2=eval       runBench2
+    variant=high6   target2=eval       runBench2
+    variant=high7   target2=eval       runBench2
+    variant=high8   target2=eval       runBench2
+    variant=short5  target2=eval       runBench2
+    variant=short6  target2=eval       runBench2
+    variant=short7  target2=eval       runBench2
+    variant=short8  target2=eval       runBench2
+    variant=low5    target2=eval       runBench2
+    variant=low6    target2=eval       runBench2
+    variant=low7    target2=eval       runBench2
+    variant=low8    target2=eval       runBench2
+    variant=lowstd5 target2=eval      runBench2
+    variant=lowstd6 target2=eval      runBench2
+    variant=lowstd7 target2=eval      runBench2
+    variant=lowstd8 target2=eval      runBench2
+    variant=omaha   target2=eval       runBench2
+    variant=omaha8  target2=eval       runBench2
 
     variant=high5  target2=eval-parse runBench2
     variant=high7  target2=eval-parse runBench2

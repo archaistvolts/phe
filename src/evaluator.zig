@@ -374,10 +374,10 @@ pub const Variant = enum(u8) {
     low7,
     low8,
     /// Low standard. 52 card deck with aces always high.  With straights and flushes.
-    lows5,
-    lows6,
-    lows7,
-    lows8,
+    lowstd5,
+    lowstd6,
+    lowstd7,
+    lowstd8,
     /// 52 card deck with omaha rules.  Hands must use exactly 2 hold cards and 3 board cards.
     omaha,
     omaha8,
@@ -422,10 +422,10 @@ pub const Variant = enum(u8) {
             .low6 = .low,
             .low7 = .low,
             .low8 = .low,
-            .lows5 = .low_standard,
-            .lows6 = .low_standard,
-            .lows7 = .low_standard,
-            .lows8 = .low_standard,
+            .lowstd5 = .low_standard,
+            .lowstd6 = .low_standard,
+            .lowstd7 = .low_standard,
+            .lowstd8 = .low_standard,
             .omaha = .omaha,
             .omaha8 = .omaha8,
         }).get(v);
@@ -443,10 +443,10 @@ pub fn evaluateHand(kind: Variant.Kind, hand: []const u8) Rank {
             // infer variant from hand len
             const kind_variants = [4][8]Variant{ // zig fmt: off
                 //       1        2        3        4        5        6        7        8
-                .{  .high5,  .high5,  .high5,  .high5,  .high5,  .high6,  .high7,  .high8 },
-                .{ .short5, .short5, .short5, .short5, .short5, .short6, .short7, .short8 },
-                .{   .low5,   .low5,   .low5,   .low5,   .low5,   .low6,   .low7,   .low8 },
-                .{  .lows5,  .lows5,  .lows5,  .lows5,  .lows5,  .lows6,  .lows7,  .lows8 },
+                .{   .high5,   .high5,   .high5,   .high5,   .high5,   .high6,   .high7,   .high8 },
+                .{  .short5,  .short5,  .short5,  .short5,  .short5,  .short6,  .short7,  .short8 },
+                .{    .low5,    .low5,    .low5,    .low5,    .low5,    .low6,    .low7,    .low8 },
+                .{ .lowstd5, .lowstd5, .lowstd5, .lowstd5, .lowstd5, .lowstd6, .lowstd7, .lowstd8 },
             };  // zig fmt: on
             return evaluateCards(kind_variants[@backingInt(kind)][len - 1], Cards.parse(kind, hand).hand);
         },
