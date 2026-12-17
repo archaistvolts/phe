@@ -68,14 +68,6 @@ pub const Category = enum(u6) {
         "Straight Flush",
     };
 
-    pub fn startRank(cat: Category) Rank {
-        return .{ .category = cat, .hi = 0, .lo = 0 };
-    }
-
-    pub fn endRank(cat: Category) Rank {
-        return .{ .category = cat, .hi = math.maxInt(u13), .lo = math.maxInt(u13) };
-    }
-
     pub fn kind(cat: Category) Variant.Kind {
         return @fromBackingInt(switch (@backingInt(cat) / 9) {
             0, 1, 2, 3 => |n| @truncate(n),
@@ -164,18 +156,19 @@ pub const Rank = packed struct(u32) {
         return .{
             .hi = r.hi,
             .lo = r.lo,
-            .category = switch (r.category) {
-                inline .high_card,
-                .one_pair,
-                .two_pair,
-                .three_kind,
-                .straight,
-                .flush,
-                .full_house,
-                .four_kind,
-                .straight_flush,
-                => |t| @field(Category, @tagName(t) ++ "_short"),
-                inline else => unreachable,
+            .category = blk: {
+                const ci = @backingInt(r.category);
+                break :blk ([9]Category{
+                    .high_card_short,
+                    .one_pair_short,
+                    .two_pair_short,
+                    .three_kind_short,
+                    .straight_short,
+                    .flush_short,
+                    .full_house_short,
+                    .four_kind_short,
+                    .straight_flush_short,
+                })[ci];
             },
         };
     }
@@ -187,18 +180,19 @@ pub const Rank = packed struct(u32) {
         return .{
             .hi = -%r.hi,
             .lo = -%r.lo,
-            .category = switch (r.category) {
-                inline .high_card,
-                .one_pair,
-                .two_pair,
-                .three_kind,
-                .straight,
-                .flush,
-                .full_house,
-                .four_kind,
-                .straight_flush,
-                => |t| @field(Category, @tagName(t) ++ "_lows"),
-                inline else => unreachable,
+            .category = blk: {
+                const ci = @backingInt(r.category);
+                break :blk ([9]Category{
+                    .high_card_lows,
+                    .one_pair_lows,
+                    .two_pair_lows,
+                    .three_kind_lows,
+                    .straight_lows,
+                    .flush_lows,
+                    .full_house_lows,
+                    .four_kind_lows,
+                    .straight_flush_lows,
+                })[ci];
             },
         };
     }
@@ -473,7 +467,7 @@ pub fn evaluateOmahaHand(kind: Variant.Kind, hold_and_board: *const [18]u8) Rank
     };
 }
 
-/// load unique combos (NCARDS choose CHOOSE hold) from ids to masks.
+/// load unique combos of ids (NCARDS choose CHOOSE) to masks.
 fn loadIdsToMasks(
     NCARDS: comptime_int,
     CHOOSE: comptime_int,
