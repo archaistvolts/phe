@@ -345,6 +345,7 @@ pub const Rank = packed struct(u32) {
         try testing.expectFmt("One Pair 99K52", "{f}",       .{evaluateHand(.low_standard, "Kd2hKh5d9c9h")});
         try testing.expectFmt("One Pair JJKT3", "{f}",       .{evaluateHand(.low_standard, "Jh3hKhTsKcJdKs")});
         try testing.expectFmt("Straight Flush 56789", "{f}", .{evaluateHand(.low_standard, "5h6h7h8h9h")});
+        try testing.expectFmt("Straight A2345", "{f}",       .{evaluateHand(.omaha, &simd.interlace(.{"A589493T2".*, "cdhscdhsc".*}))});
     }  // zig fmt: on
 
     /// display a rank as 3 colon separated binary numbers
@@ -395,7 +396,7 @@ pub const Variant = enum(u8) {
     pub const Kind = enum {
         // WARNING: changing order will break Variant.kind() and others.
         high,
-        /// without ranks 2,3,4,5 and flush beats a full house. like shortdeck.
+        /// missing ranks 2,3,4,5 and flush beats a full house. like shortdeck.
         short,
         /// aces are always low with no straights or flushes. like razz.
         low,
@@ -409,33 +410,31 @@ pub const Variant = enum(u8) {
         }
 
         pub fn rankKind(k: Kind) Kind {
-            return switch (k) {
-                .omaha, .low_standard => .high,
-                .omaha8 => .low,
-                else => k,
-            };
+            return ([6]Kind{ .high, .short, .low, .high, .high, .low })[@backingInt(k)];
         }
-
-        const NTAGS = @typeInfo(Kind).@"enum".field_names.len;
     };
 
     pub fn kind(v: Variant) Kind {
-        return @fromBackingInt(switch (@backingInt(v) / 4) {
-            0, 1, 2, 3 => |n| @truncate(n),
-            4 => @backingInt(Kind.omaha) + @intFromBool(v == .omaha8),
-            else => unreachable,
-        });
-    }
-
-    test kind {
-        comptime assert(kind(.high5) == .high);
-        comptime assert(kind(.high6) == .high);
-        comptime assert(kind(.high7) == .high);
-        comptime assert(kind(.high8) == .high);
-        comptime assert(kind(.short5) == .short);
-        comptime assert(kind(.short8) == .short);
-        comptime assert(kind(.low5) == .low);
-        comptime assert(kind(.low8) == .low);
+        return std.EnumArray(Variant, Kind).init(.{
+            .high5 = .high,
+            .high6 = .high,
+            .high7 = .high,
+            .high8 = .high,
+            .short5 = .short,
+            .short6 = .short,
+            .short7 = .short,
+            .short8 = .short,
+            .low5 = .low,
+            .low6 = .low,
+            .low7 = .low,
+            .low8 = .low,
+            .lows5 = .low_standard,
+            .lows6 = .low_standard,
+            .lows7 = .low_standard,
+            .lows8 = .low_standard,
+            .omaha = .omaha,
+            .omaha8 = .omaha8,
+        }).get(v);
     }
 };
 
@@ -443,10 +442,9 @@ pub const Variant = enum(u8) {
 /// copies to a temporary buffer and evaluates with buffer.
 pub fn evaluateHand(kind: Variant.Kind, hand: []const u8) Rank {
     switch (kind) {
-        .omaha => return evaluateOmahaHand(.high, hand[0..18]),
-        .omaha8 => return evaluateOmahaHand(.low, hand[0..18]),
+        .omaha, .omaha8 => return evaluateOmahaHand(kind, hand[0..18]),
         .high, .short, .low, .low_standard => {
-            const len = @divExact(hand.len, 2);
+            const len = hand.len / 2;
             assert(0 < len and len <= 8);
             // infer variant from hand len
             const kind_variants = [4][8]Variant{ // zig fmt: off
@@ -461,21 +459,17 @@ pub fn evaluateHand(kind: Variant.Kind, hand: []const u8) Rank {
     }
 }
 
-pub const HighLow = enum { high, low };
-
 /// hold_and_board: first 4 cards are hold cards. last 5 cards are board cards.
 ///
-/// mode: low - omaha low where hands higher than 9432A return category
+/// kind: omaha8 - omaha low where hands higher than 9432A return category
 /// `no_qualifying_low`.
-pub fn evaluateOmahaHand(comptime mode: HighLow, hold_and_board: *const [18]u8) Rank {
-    var holdids: [4]u8 = undefined;
-    const kind = @field(Variant.Kind, @tagName(mode));
-    assert(4 == Cards.parseIds(kind, hold_and_board[0..8], &holdids));
-    var boardids: [5]u8 = undefined;
-    assert(5 == Cards.parseIds(kind, hold_and_board[8..18], &boardids));
-    return switch (mode) {
-        .high => evaluateOmahaIdsHigh(holdids, boardids),
-        .low => evaluateOmahaIdsLow(holdids, boardids),
+pub fn evaluateOmahaHand(kind: Variant.Kind, hold_and_board: *const [18]u8) Rank {
+    var ids: [9]u8 = undefined;
+    _ = Cards.parseIds(kind.rankKind(), hold_and_board, &ids);
+    return switch (kind) {
+        .omaha => evaluateOmahaIdsHigh(ids[0..4].*, ids[4..9].*),
+        .omaha8 => evaluateOmahaIdsLow(ids[0..4].*, ids[4..9].*),
+        else => unreachable,
     };
 }
 
@@ -490,11 +484,114 @@ fn loadIdsToMasks(
     inline for (combo_masks) |*mask| {
         var iter = (std.bit_set.Integer(NCARDS){ .mask = comptime comboiter.next().? }).iterator(.{});
         mask.* = @as(u64, 1) << @intCast(ids[iter.next().?]);
-        inline for (0..CHOOSE - 1) |_| {
+        for (0..CHOOSE - 1) |_| {
             mask.* |= @as(u64, 1) << @intCast(ids[iter.next().?]);
         }
         assert(iter.next() == null);
     }
+    comptime assert(comboiter.next() == null);
+}
+
+const u64x10 = @Vector(10, u64);
+const u6x10 = @Vector(10, u6);
+const u64x4 = @Vector(4, u64);
+const u6x4 = @Vector(4, u6);
+const boolx4 = @Vector(4, bool);
+
+inline fn pick(
+    pred: boolx4,
+    c: Category,
+    hi: u13x4,
+    lo: u13x4,
+    categories: *u6x4,
+    highs: *u13x4,
+    lows: *u13x4,
+) void {
+    categories.* = @select(u6, pred, @as(u6x4, @splat(@backingInt(c))), categories.*);
+    highs.* = @select(u13, pred, hi, highs.*);
+    lows.* = @select(u13, pred, lo, lows.*);
+}
+
+/// evaluates 4 hands at once.  returns max rank.
+fn evaluateCardsHigh5x4(
+    cards: u64x4,
+    andpair: u64x4,
+    orpair: u64x4,
+    ranks: u13x4,
+) u32 {
+    const aandb: u13x4 = @truncate(andpair);
+    const candd: u13x4 = @truncate(andpair >> @splat(32));
+    const aorb: u13x4 = @truncate(orpair);
+    const cord: u13x4 = @truncate(orpair >> @splat(32));
+    const pairplus = aandb | candd | (aorb & cord);
+    var straight = (@as(u16x4, ranks) << @splat(1)); // widen and move ace from bit pos 13 to 1 and 14
+    straight |= ranks >> @splat(12);
+    straight &=
+        (straight >> @splat(1)) &
+        (straight >> @splat(2)) &
+        (straight >> @splat(3)) &
+        (straight >> @splat(4));
+    const straightrank = @as(u13x4, @splat(15)) -% @clz(straight);
+    const isstraight = straight != @as(u16x4, @splat(0));
+    var categories: u6x4 = @splat(0); // .high_card;
+    const zero: u13x4 = @splat(0);
+    var highs = zero;
+    var lows = ranks;
+    pick(isstraight, .straight, zero, straightrank, &categories, &highs, &lows);
+
+    const pair_any = pairplus != zero;
+    const a: u13x4 = @truncate(cards);
+    const b: u13x4 = @truncate(cards >> @splat(16));
+    const c: u13x4 = @truncate(cards >> @splat(32));
+    const d: u13x4 = @truncate(cards >> @splat(48));
+    const flush = !pair_any &
+        ((ranks == a) | (ranks == b) | (ranks == c) | (ranks == d));
+    pick(flush, .flush, zero, ranks, &categories, &highs, &lows);
+    pick(isstraight & flush, .straight_flush, zero, straightrank, &categories, &highs, &lows);
+
+    const tripplus = (aandb & cord) | (candd & aorb);
+    const tripany = tripplus != zero;
+    const paironly = pair_any & !tripany;
+    const pairone = (pairplus & (pairplus -% @as(u13x4, @splat(1)))) == zero;
+    pick(paironly & pairone, .one_pair, pairplus, ranks & ~pairplus, &categories, &highs, &lows);
+    pick(paironly & !pairone, .two_pair, pairplus, ranks & ~pairplus, &categories, &highs, &lows);
+
+    const quads = aandb & candd;
+    const quadany = quads != zero;
+    const triponly = tripany & !quadany;
+    pick(triponly & pairone, .three_kind, tripplus, ranks & ~tripplus, &categories, &highs, &lows);
+    pick(triponly & !pairone, .full_house, tripplus, ranks & ~tripplus, &categories, &highs, &lows);
+    pick(quadany, .four_kind, quads, ranks & ~quads, &categories, &highs, &lows);
+
+    var out: u32 = 0;
+    inline for (0..4) |i| {
+        out = @max(out, Rank.init(@fromBackingInt(categories[i]), highs[i], lows[i]).toInt());
+    }
+
+    if (false)
+        std.debug.print(
+            \\{f}
+            \\{f}
+            \\{f}
+            \\{f}
+            \\ranks         {b:0>13}
+            \\flush         {}
+            \\straight      {}
+            \\out           {}
+            \\
+            \\
+        , .{
+            Cards.init(.high, cards[0]).fmtColor(),
+            Cards.init(.high, cards[1]).fmtColor(),
+            Cards.init(.high, cards[2]).fmtColor(),
+            Cards.init(.high, cards[3]).fmtColor(),
+            ranks.*,
+            flush,
+            straightrank,
+            out,
+        });
+
+    return out;
 }
 
 pub fn evaluateOmahaIdsHigh(hold_ids: [4]u8, board_ids: [5]u8) Rank {
@@ -503,15 +600,24 @@ pub fn evaluateOmahaIdsHigh(hold_ids: [4]u8, board_ids: [5]u8) Rank {
     var boardcards: [10]u64 = undefined;
     loadIdsToMasks(5, 3, board_ids, &boardcards);
 
-    var bestrank = Rank.init(.high_card, 0, 0);
-    inline for (boardcards) |bcards| {
-        // util.trace(@src(), "bestrank {} board {f}\n", .{ bestrank, Cards.init(.high, boardcards).fmtColor() });
-        inline for (holdcards) |hcards| {
-            const cards = hcards | bcards;
-            bestrank = bestrank.max(evaluateCardsHigh5(13, cards));
-        }
+    // util.trace(@src(), "hold:  {f}\n", .{Cards.fromIdsAny(.high, &hold_ids).fmtColor()});
+    // util.trace(@src(), "board: {f}\n", .{Cards.fromIdsAny(.high, &board_ids).fmtColor()});
+
+    var cards: [15]u64x4 = undefined; // all 60 combos
+    const cards2: *[6][10]u64 = @ptrCast(&cards);
+    for (cards2, holdcards) |*row, holds| {
+        row.* = @as(u64x10, @splat(holds)) | boardcards;
     }
-    return bestrank;
+
+    var best: u32 = 0;
+    for (cards) |row| {
+        const row_shifted = row >> @splat(16);
+        const andpair = row & row_shifted;
+        const orpair = row | row_shifted;
+        const ranks: u13x4 = @truncate(orpair | (orpair >> @splat(32)));
+        best = @max(best, evaluateCardsHigh5x4(row, andpair, orpair, ranks));
+    }
+    return Rank.fromInt(best);
 }
 
 pub fn evaluateOmahaIdsLow(hold_ids: [4]u8, board_ids: [5]u8) Rank {

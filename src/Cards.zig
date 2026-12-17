@@ -19,7 +19,8 @@ pub fn fromIds(kind: ev.Variant.Kind, ids: []const u8) Cards {
     return init(kind, fromPackedMask(kind.nRanks(), fromIdsAny(kind, ids).hand));
 }
 
-/// ids may be packed [0,52) or padded [0,64) with suits starting at multiples of 16.
+/// ids may be packed from [0,52) or padded from [0,64) with suits starting at
+/// multiples of 16.
 pub fn fromIdsAny(kind: ev.Variant.Kind, ids: []const u8) Cards {
     var cards: u64 = 0;
     for (ids) |id| {
@@ -39,11 +40,13 @@ pub fn toIds(packed_cards: u64, ids: []u8) !void {
 /// convert a packed mask to a 16 bit aligned mask
 pub fn fromPackedMask(nranks: u8, packed_mask: u64) u64 {
     switch (nranks) {
-        inline 13, 9 => |R| {
-            const uR = @Int(.unsigned, R);
-            const uRx4 = @Vector(4, uR);
-            const uR4 = @Int(.unsigned, R * 4);
-            const packed_maskv: uRx4 = @bitCast(@as(uR4, @truncate(packed_mask)));
+        13 => {
+            const packed_maskv: ev.u13x4 = @bitCast(@as(u52, @intCast(packed_mask)));
+            return @bitCast(@as(ev.u16x4, packed_maskv));
+        },
+        9 => {
+            const u9x4 = @Vector(4, u9);
+            const packed_maskv: u9x4 = @bitCast(@as(u36, @intCast(packed_mask)));
             return @bitCast(@as(ev.u16x4, packed_maskv));
         },
         else => unreachable,
@@ -152,7 +155,7 @@ pub fn parseIds(kind: ev.Variant.Kind, text: []const u8, ids: []u8) usize {
         const rank = tbl[rc % TBL_LEN];
         const suit = tbl[sc % TBL_LEN] -% 16; // suits start at 16
         const ok = @max(rc, sc) < TBL_LEN and rank < nranks and suit < 49;
-        id[0] = rank +% suit;
+        id[0] = rank +% suit; // always write, only advance when ok
         id = id[@intFromBool(ok)..];
         // std.debug.print("'{s}', rc,sc {},{} rank,suit {},{} ok {}\n", .{ pair, rc, sc, rank, suit, ok });
     }
