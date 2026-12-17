@@ -15,6 +15,9 @@ BENCH_BIN = REPO / "zig-out" / "bin" / "bench"
 HANDS_PER_RUN = 1_000_000
 
 CONFIGS = [
+    ("phe_c", "high5"),
+    ("phe_c", "high6"),
+    ("phe_c", "high7"),
     ("eval", "high5"),
     ("eval", "high6"),
     ("eval", "high7"),
@@ -31,6 +34,7 @@ CONFIGS = [
     ("eval", "lowstd6"),
     ("eval", "lowstd7"),
     ("eval", "lowstd8"),
+    ("phe_c", "omaha"),
     ("eval", "omaha"),
     ("eval", "omaha8"),
     ("eval-parse", "high5"),
