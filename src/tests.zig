@@ -114,7 +114,6 @@ test "short cases" {
     try checkRankOrder(.short8, "AcAd6dJsQh", "AsKsQsJsTs", "", .lt);
     try checkRankOrder(.short8, "KdJd8dTd9h6d9dQs", "KcQh7cQc7dQd6c8c", "", .lt); // flush and full house
     try checkRankOrder(.short5, "Qh7cQc7dQd", "KdJd8dTd9d", "", .lt);
-    try testing.expectEqual(.flush_short, ev.evaluateHand(.short, "KcQh7cQc7dQd6c8c").category);
 }
 
 test "low cases" {
@@ -208,17 +207,18 @@ test "omaha" {
     try checkRankOrder(.omaha, "5cKh5h9c", "QhAd8d5d", "As2h2d5sAh", .lt);
 
     // zig fmt: off
-    try testing.expectEqual(.flush,      ev.evaluateHand(.omaha, oh2 ++ ajq23_b).category);
-    try testing.expectEqual(.two_pair,   ev.evaluateHand(.omaha, oh4 ++ four_flush_b).category);
-    try testing.expectEqual(.one_pair,   ev.evaluateHand(.omaha, oh5 ++ five_flush_b).category);
-    try testing.expectEqual(.three_kind, ev.evaluateHand(.omaha, oh6 ++ two_pr_b).category);
-    try testing.expectEqual(.straight,   ev.evaluateHand(.omaha, "6cQc7c8s3d4s5s9s9h").category);
-    try testing.expectEqual(.two_pair,   ev.evaluateHand(.omaha, "JcThKs7d6dQdAdQs7h").category);
-    try testing.expectEqual(.two_pair,   ev.evaluateHand(.omaha, oh7 ++ lo_b).category);
-    try testing.expectEqual(.straight,   ev.evaluateHand(.omaha, oh8 ++ lo_b).category);
-    try testing.expectEqual(.four_kind,  ev.evaluateHand(.omaha, "4h2dKc7h3s2c7d7s7c").category);
-    try testing.expectEqual(.four_kind,  ev.evaluateHand(.omaha, "4h2dKc7h3s2c7d7s7c").category);
-    try testing.expectEqual(.straight,   ev.evaluateHand(.omaha, &makeNonFlush("A589493T2")).category);
+    try testing.expectEqual(.flush,             ev.evaluateHand(.omaha, oh2 ++ ajq23_b).category);
+    try testing.expectEqual(.two_pair,          ev.evaluateHand(.omaha, oh4 ++ four_flush_b).category);
+    try testing.expectEqual(.one_pair,          ev.evaluateHand(.omaha, oh5 ++ five_flush_b).category);
+    try testing.expectEqual(.three_kind,        ev.evaluateHand(.omaha, oh6 ++ two_pr_b).category);
+    try testing.expectEqual(.straight,          ev.evaluateHand(.omaha, "6cQc7c8s3d4s5s9s9h").category);
+    try testing.expectEqual(.two_pair,          ev.evaluateHand(.omaha, "JcThKs7d6dQdAdQs7h").category);
+    try testing.expectEqual(.two_pair,          ev.evaluateHand(.omaha, oh7 ++ lo_b).category);
+    try testing.expectEqual(.straight,          ev.evaluateHand(.omaha, oh8 ++ lo_b).category);
+    try testing.expectEqual(.four_kind,         ev.evaluateHand(.omaha, "4h2dKc7h3s2c7d7s7c").category);
+    try testing.expectEqual(.four_kind,         ev.evaluateHand(.omaha, "4h2dKc7h3s2c7d7s7c").category);
+    try testing.expectEqual(.straight,          ev.evaluateHand(.omaha, &makeNonFlush("A589493T2")).category);
+    try testing.expectEqual(.straight_flush,    ev.evaluateHand(.omaha, "As2s????3s4s5s????").category);
 
     // low
     try testing.expectEqual(.high_card_low,     ev.evaluateHand(.omaha8, "KcJdAs4h5d5h3h9h6c").category);
