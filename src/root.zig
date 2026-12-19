@@ -1,18 +1,3 @@
-//! # Resources
-//!
-//! https://github.com/zekyll/OMPEval
-//! https://github.com/HenryRLee/PokerHandEvaluator
-//! https://github.com/tangentforks/TwoPlusTwoHandEvaluator
-//! https://github.com/kennethshackleton/SKPokerEval
-//! https://jonathanhsiao.com/blog/evaluating-poker-hands-with-bit-math
-//! https://github.com/eljefeo/dead-horse-eval/
-//! https://github.com/kennethshackleton/SKPokerEval
-//! https://github.com/deflexor/omaha_eval
-//! https://github.com/pokerinfra/poker-eval
-//!
-//! https://github.com/MarioSieg/Bit-Twiddling-Hacks-Collection/blob/master/bithax.h
-//!
-
 pub const Cards = @import("Cards.zig");
 
 pub const Category = enum(u6) {
@@ -508,7 +493,7 @@ inline fn pick(
 }
 
 /// evaluate 4 hands at once.  returns max rank.
-fn evaluate5CardsHighx4(cards: u64x4, andpair: u64x4, orpair: u64x4, ranks: u13x4) u32 {
+fn evaluateHigh5Cardsx4(cards: u64x4, andpair: u64x4, orpair: u64x4, ranks: u13x4) u32 {
     const aandb: u13x4 = @truncate(andpair);
     const candd: u13x4 = @truncate(andpair >> @splat(32));
     const aorb: u13x4 = @truncate(orpair);
@@ -605,7 +590,7 @@ pub fn evaluateOmahaIdsHigh(hold_ids: [4]u8, board_ids: [5]u8) Rank {
         const andpair = row & row_shifted; // a & b
         const orpair = row | row_shifted; //  a | b
         const ranks: u13x4 = @truncate(orpair | (orpair >> @splat(32))); // a | b | c | d
-        best = @max(best, evaluate5CardsHighx4(row, andpair, orpair, ranks));
+        best = @max(best, evaluateHigh5Cardsx4(row, andpair, orpair, ranks));
     }
     return Rank.fromInt(best);
 }
@@ -683,14 +668,14 @@ pub fn evaluateCardsHigh(v: Variant, cards: u64) Rank {
     const nranks = v.kind().nRanks();
     const ncards = v.nCards();
     const rank = switch (ncards * 16 + nranks) { // zig fmt: off
-        5 * 16 + 13 => evaluate5CardsHigh13Ranks(cards),
-        5 * 16 + 9  => evaluate5CardsHigh9Ranks(cards),
-        6 * 16 + 13 => evaluate6CardsHigh13Ranks(cards),
-        6 * 16 + 9  => evaluate6CardsHigh9Ranks(cards),
-        7 * 16 + 13 => evaluate7CardsHigh13Ranks(cards),
-        7 * 16 + 9  => evaluate7CardsHigh9Ranks(cards),
-        8 * 16 + 13 => evaluate8CardsHigh13Ranks(cards),
-        8 * 16 + 9  => evaluate8CardsHigh9Ranks(cards),
+        5 * 16 + 13 => evaluateHigh5Cards13Ranks(cards),
+        5 * 16 + 9  => evaluateHigh5Cards9Ranks(cards),
+        6 * 16 + 13 => evaluateHigh6Cards13Ranks(cards),
+        6 * 16 + 9  => evaluateHigh6Cards9Ranks(cards),
+        7 * 16 + 13 => evaluateHigh7Cards13Ranks(cards),
+        7 * 16 + 9  => evaluateHigh7Cards9Ranks(cards),
+        8 * 16 + 13 => evaluateHigh8Cards13Ranks(cards),
+        8 * 16 + 9  => evaluateHigh8Cards9Ranks(cards),
         else => unreachable,
     }; // zig fmt: on
     if (false) util.trace(@src(),
@@ -708,39 +693,39 @@ pub fn evaluateCardsHigh(v: Variant, cards: u64) Rank {
     return rank;
 }
 
-pub fn evaluate5CardsHigh13Ranks(cards: u64) Rank {
-    return evaluate5CardsHigh(13, cards);
+pub fn evaluateHigh5Cards13Ranks(cards: u64) Rank {
+    return evaluateHigh5Cards(13, cards);
 }
 
-pub fn evaluate5CardsHigh9Ranks(cards: u64) Rank {
-    return evaluate5CardsHigh(9, cards);
+pub fn evaluateHigh5Cards9Ranks(cards: u64) Rank {
+    return evaluateHigh5Cards(9, cards);
 }
 
-pub fn evaluate6CardsHigh13Ranks(cards: u64) Rank {
-    return evaluate6CardsHigh(13, cards);
+pub fn evaluateHigh6Cards13Ranks(cards: u64) Rank {
+    return evaluateHigh6Cards(13, cards);
 }
 
-pub fn evaluate6CardsHigh9Ranks(cards: u64) Rank {
-    return evaluate6CardsHigh(9, cards);
+pub fn evaluateHigh6Cards9Ranks(cards: u64) Rank {
+    return evaluateHigh6Cards(9, cards);
 }
 
-pub fn evaluate7CardsHigh13Ranks(cards: u64) Rank {
-    return evaluate7CardsHigh(13, cards);
+pub fn evaluateHigh7Cards13Ranks(cards: u64) Rank {
+    return evaluateHigh7Cards(13, cards);
 }
 
-pub fn evaluate7CardsHigh9Ranks(cards: u64) Rank {
-    return evaluate7CardsHigh(9, cards);
+pub fn evaluateHigh7Cards9Ranks(cards: u64) Rank {
+    return evaluateHigh7Cards(9, cards);
 }
 
-pub fn evaluate8CardsHigh13Ranks(cards: u64) Rank {
-    return evaluate8CardsHigh(13, cards);
+pub fn evaluateHigh8Cards13Ranks(cards: u64) Rank {
+    return evaluateHigh8Cards(13, cards);
 }
 
-pub fn evaluate8CardsHigh9Ranks(cards: u64) Rank {
-    return evaluate8CardsHigh(9, cards);
+pub fn evaluateHigh8Cards9Ranks(cards: u64) Rank {
+    return evaluateHigh8Cards(9, cards);
 }
 
-pub fn evaluate5CardsHigh(nranks: comptime_int, cards: u64) Rank {
+pub fn evaluateHigh5Cards(nranks: comptime_int, cards: u64) Rank {
     const suits: u13x4 = @intCast(@as(u16x4, @bitCast(cards)));
     const a, const b, const c, const d = suits;
     const a_and_b = a & b;
@@ -787,7 +772,7 @@ pub fn evaluate5CardsHigh(nranks: comptime_int, cards: u64) Rank {
     }
 }
 
-pub fn evaluate6CardsHigh(nranks: comptime_int, cards: u64) Rank {
+pub fn evaluateHigh6Cards(nranks: comptime_int, cards: u64) Rank {
     const suits: u13x4 = @intCast(@as(u16x4, @bitCast(cards)));
     const a, const b, const c, const d = suits;
     const a_and_b = a & b;
@@ -840,7 +825,7 @@ pub fn evaluate6CardsHigh(nranks: comptime_int, cards: u64) Rank {
     }
 }
 
-pub fn evaluate7CardsHigh(nranks: comptime_int, cards: u64) Rank {
+pub fn evaluateHigh7Cards(nranks: comptime_int, cards: u64) Rank {
     const suits: u13x4 = @intCast(@as(u16x4, @bitCast(cards)));
     const counts: [4]u4 = @popCount(suits);
     if (simd.firstTrue(counts >= @as(u8x4, @splat(5)))) |flushidx| {
@@ -896,7 +881,7 @@ pub fn evaluate7CardsHigh(nranks: comptime_int, cards: u64) Rank {
     }
 }
 
-pub fn evaluate8CardsHigh(nranks: comptime_int, cards: u64) Rank {
+pub fn evaluateHigh8Cards(nranks: comptime_int, cards: u64) Rank {
     const suits: u13x4 = @intCast(@as(u16x4, @bitCast(cards)));
     const counts: [4]u4 = @popCount(suits);
     const flushidx = simd.firstTrue(counts >= @as(u8x4, @splat(5)));
@@ -1096,7 +1081,7 @@ pub fn evaluateCardsLowStandard(v: Variant, cards: u64) Rank {
 }
 
 /// a naive implementation which checks each 5 card combo in cards and selects
-/// the minimum result from evaluate5CardsHigh().
+/// the minimum result from evaluateHigh5Cards().
 fn evaluateCardsLowStandardNaive(v: Variant, cards: u64) Rank {
     const ncards: u5 = @truncate(v.nCards());
     var ids: [8]u8 = undefined;
@@ -1105,7 +1090,7 @@ fn evaluateCardsLowStandardNaive(v: Variant, cards: u64) Rank {
         Cards.toIds(cards, ids[0..ncards]) catch unreachable;
     switch (ncards) {
         5 => {
-            const rets = [2]Rank{ evaluate5CardsHigh(13, cards), .init(.high_card, 0, util.straight_masks13[0]) };
+            const rets = [2]Rank{ evaluateHigh5Cards(13, cards), .init(.high_card, 0, util.straight_masks13[0]) };
             return rets[@intFromBool(rets[0].toInt() == Rank.init(.straight, 0, 0).toInt())].highToLowStandard();
         },
         inline 6, 7, 8 => |NCARDS| {
@@ -1113,7 +1098,7 @@ fn evaluateCardsLowStandardNaive(v: Variant, cards: u64) Rank {
             var combos: [ComboIter(NCARDS, 5).n_combos]u64 = undefined;
             loadIdsToMasks(NCARDS, 5, ids[0..NCARDS].*, &combos);
             for (combos) |combo_cards| {
-                var candidate = evaluate5CardsHigh(13, combo_cards);
+                var candidate = evaluateHigh5Cards(13, combo_cards);
                 if (candidate.toInt() == Rank.init(.straight, 0, 0).toInt())
                     candidate = .init(.high_card, 0, util.straight_masks13[0]);
                 ret = ret.min(candidate);
