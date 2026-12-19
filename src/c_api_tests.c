@@ -23,7 +23,7 @@ static void test_eval(void) {
     assert(r1 == r1b);
 
     char *h2 = "As2s????3s4s5s????";
-    rank_t r2 = pokerev_evaluate_hand(pokerev_kind_omaha, h2);
+    rank_t r2 = pokerev_evaluate_hand(pokerev_kind_omaha, h2, 18);
     assert(r1 == r2);
 }
 

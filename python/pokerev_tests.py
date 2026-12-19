@@ -19,5 +19,5 @@ rank = pokerev.evaluate_hand(Kind.SHORT, b"As6s7s8s9d")
 assert("Straight A6789" == pokerev.rank_to_str(rank))
 
 ids = pokerev.parse_ids(Kind.HIGH, b"AcKcQcJcTh");
-rank = pokerev.evaluate_ids(Variant.HIGH5, ids)
+rank = pokerev.evaluate_ids(pokerev.Variant.HIGH5, ids)
 assert("Straight TJQKA" == pokerev.rank_to_str(rank))

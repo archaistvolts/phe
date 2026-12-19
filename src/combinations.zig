@@ -23,8 +23,7 @@ pub fn Iterator(N: comptime_int, K: comptime_int) type {
         const limit: I = start << (N - K); // 0b1111100
         const sentinel = std.math.maxInt(I);
 
-        /// the total number of combos.  next() will return null after calling it
-        /// this many times.
+        /// the total number of combos.  next() will return null after this many calls.
         pub const n_combos = @divExact(factorial(N), factorial(K) * factorial(N - K));
 
         pub const init: @This() = .{ .current = start };
@@ -75,10 +74,7 @@ pub fn Iterator(N: comptime_int, K: comptime_int) type {
         }
 
         /// usedbits are excluded
-        pub fn randomHandMaskInner(
-            smith: anytype,
-            usedbits: u64,
-        ) u64 {
+        pub fn randomHandMaskInner(smith: anytype, usedbits: u64) u64 {
             var ret = usedbits;
             // floyd's algorithm: sample K unique ids from [0,N).
             for (N - K..N) |j| {
