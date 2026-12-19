@@ -153,6 +153,7 @@ pub const Rank = packed struct(u32) {
 
     pub fn highToShort(r: Rank) Rank {
         assert(r.category.kind() == .high); // only convert high to short
+        // util.trace(@src(), "{f}\n", .{r});
         return .{
             .hi = r.hi,
             .lo = r.lo,
@@ -223,10 +224,10 @@ pub const Rank = packed struct(u32) {
             .high_card_low,
             .high_card_lows,
             => {
-                try w.print("{c}", .{Cards.rankName(kind, 12 - @clz(r.lo), .upper)});
+                try w.print("{c}", .{Cards.rankName(kind, 12 -% @clz(r.lo), .upper)});
                 inline for (0..4) |_| {
                     r.lo = dropHighest(r.lo, 1);
-                    try w.print("{c}", .{Cards.rankName(kind, 12 - @clz(r.lo), .upper)});
+                    try w.print("{c}", .{Cards.rankName(kind, 12 -% @clz(r.lo), .upper)});
                 }
             },
             .one_pair,
@@ -235,12 +236,12 @@ pub const Rank = packed struct(u32) {
             .one_pair_lows,
             => {
                 try w.print("{c}{0c}{1c}", .{
-                    Cards.rankName(kind, 12 - @clz(r.hi), .upper),
-                    Cards.rankName(kind, 12 - @clz(r.lo), .upper),
+                    Cards.rankName(kind, 12 -% @clz(r.hi), .upper),
+                    Cards.rankName(kind, 12 -% @clz(r.lo), .upper),
                 });
                 inline for (0..2) |_| {
                     r.lo = dropHighest(r.lo, 1);
-                    try w.print("{c}", .{Cards.rankName(kind, 12 - @clz(r.lo), .upper)});
+                    try w.print("{c}", .{Cards.rankName(kind, 12 -% @clz(r.lo), .upper)});
                 }
             },
             .two_pair,
@@ -248,10 +249,10 @@ pub const Rank = packed struct(u32) {
             .two_pair_low,
             .two_pair_lows,
             => {
-                try w.print("{c}{0c}", .{Cards.rankName(kind, 12 - @clz(r.hi), .upper)});
+                try w.print("{c}{0c}", .{Cards.rankName(kind, 12 -% @clz(r.hi), .upper)});
                 r.hi = dropHighest(r.hi, 1);
                 try w.print("{c}{0c}{1c}", .{
-                    Cards.rankName(kind, 12 - @clz(r.hi), .upper),
+                    Cards.rankName(kind, 12 -% @clz(r.hi), .upper),
                     Cards.rankName(kind, @ctz(r.lo), .upper),
                 });
             },
@@ -261,20 +262,20 @@ pub const Rank = packed struct(u32) {
             .three_kind_lows,
             => {
                 try w.print("{c}{0c}{0c}{1c}", .{
-                    Cards.rankName(kind, 12 - @clz(r.hi), .upper),
-                    Cards.rankName(kind, 12 - @clz(r.lo), .upper),
+                    Cards.rankName(kind, 12 -% @clz(r.hi), .upper),
+                    Cards.rankName(kind, 12 -% @clz(r.lo), .upper),
                 });
                 r.lo = dropHighest(r.lo, 1);
-                try w.print("{c}", .{Cards.rankName(kind, 12 - @clz(r.lo), .upper)});
+                try w.print("{c}", .{Cards.rankName(kind, 12 -% @clz(r.lo), .upper)});
             },
             .flush,
             .flush_short,
             .flush_lows,
             => {
-                try w.print("{c}", .{Cards.rankName(kind, 12 - @clz(r.lo), .upper)});
+                try w.print("{c}", .{Cards.rankName(kind, 12 -% @clz(r.lo), .upper)});
                 inline for (0..4) |_| {
                     r.lo = dropHighest(r.lo, 1);
-                    try w.print("{c}", .{Cards.rankName(kind, 12 - @clz(r.lo), .upper)});
+                    try w.print("{c}", .{Cards.rankName(kind, 12 -% @clz(r.lo), .upper)});
                 }
             },
             .straight,
@@ -295,15 +296,15 @@ pub const Rank = packed struct(u32) {
             .full_house_low,
             .full_house_lows,
             => try w.print("{c}{0c}{0c}{1c}{1c}", .{
-                Cards.rankName(kind, 12 - @clz(r.hi), .upper),
-                Cards.rankName(kind, 12 - @clz(r.lo), .upper),
+                Cards.rankName(kind, 12 -% @clz(r.hi), .upper),
+                Cards.rankName(kind, 12 -% @clz(r.lo), .upper),
             }),
             .four_kind,
             .four_kind_short,
             .four_kind_low,
             .four_kind_lows,
             => try w.print("{c}{0c}{0c}{0c}{1c}", .{
-                Cards.rankName(kind, 12 - @clz(r.hi), .upper),
+                Cards.rankName(kind, 12 -% @clz(r.hi), .upper),
                 Cards.rankName(kind, @ctz(r.lo), .upper),
             }),
             .unqualified_low => try w.writeAll("Unqualified Low"),
@@ -340,6 +341,8 @@ pub const Rank = packed struct(u32) {
         try testing.expectFmt("One Pair JJKT3", "{f}",       .{evaluateHand(.low_standard, "Jh3hKhTsKcJdKs")});
         try testing.expectFmt("Straight Flush 56789", "{f}", .{evaluateHand(.low_standard, "5h6h7h8h9h")});
         try testing.expectFmt("Straight A2345", "{f}",       .{evaluateHand(.omaha, &simd.interlace(.{"A589493T2".*, "cdhscdhsc".*}))});
+        try testing.expectFmt("Straight A2345", "{f}",       .{evaluateHand(.omaha, &simd.interlace(.{"A589493T2".*, "cdhscdhsc".*}))});
+        try testing.expectFmt("High Card A987?", "{f}",       .{evaluateHand(.short, "As5c7d8h9s")}); // invalid card
     }  // zig fmt: on
 
     /// display a rank as 3 colon separated binary numbers

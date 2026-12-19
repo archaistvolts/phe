@@ -183,11 +183,11 @@ test format {
     }
 }
 
-const Case = enum { upper, lower };
-pub const suit_names = [2][]const u8{ "cdhs", "CDHS" };
-pub const rank_names_high = [2][]const u8{ "23456789tjqka", "23456789TJQKA" };
-pub const rank_names_short = [2][]const u8{ rank_names_high[0][4..], rank_names_high[1][4..] };
-pub const rank_names_low = [2][]const u8{ "a23456789tjqk", "A23456789TJQK" };
+const Case = enum { upper, lower }; // zig fmt: off
+pub const suit_names =          [2][]const u8{ "cdhs?", "CDHS?" };
+pub const rank_names_high =     [2][]const u8{ "23456789tjqka?", "23456789TJQKA?" };
+pub const rank_names_short =    [2][]const u8{ rank_names_high[0][4..], rank_names_high[1][4..] };
+pub const rank_names_low =      [2][]const u8{ "a23456789tjqk?", "A23456789TJQK?" }; // zig fmt: on
 pub const rank_names = [_][2][]const u8{
     rank_names_high,
     rank_names_short,
@@ -195,13 +195,14 @@ pub const rank_names = [_][2][]const u8{
 };
 
 pub fn suitName(suit: u2, case: Case) u8 {
-    return suit_names[@intFromBool(case == .upper)][suit];
+    const names = suit_names[@intFromBool(case == .upper)];
+    return names[@min(suit, names.len - 1)];
 }
 
-/// rank: [0,R)
+/// rank: [0,R) | R=kind.nRanks()
 pub fn rankName(kind: ev.Variant.Kind, rank: u8, case: Case) u8 {
-    assert(rank < kind.nRanks());
-    return rank_names[@backingInt(kind.rankKind())][@intFromBool(case == .upper)][rank];
+    const names = rank_names[@backingInt(kind.rankKind())][@intFromBool(case == .upper)];
+    return names[@min(rank, names.len - 1)];
 }
 
 pub fn suitVtEscape(suit: u2) []const u8 {
@@ -230,7 +231,7 @@ const Fmt = struct {
             while (iter.next()) |id| {
                 const suit: u2 = @truncate(id / 16);
                 const reset = "\x1b[0m";
-                const r = rank; // (rank + @intFromBool(f.cards.kind == .low)) % f.cards.kind.nRanks();
+                const r = rank;
                 if (f.flags.color)
                     try w.print("{s}{c}{s}", .{
                         suitVtEscape(suit),
