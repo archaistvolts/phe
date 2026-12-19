@@ -6,3 +6,6 @@ zig-pkg/
 *callgrind*
 *perf*
 testdata/*.png
+python/build/*
+python/pokerev.c
+python/pokerev.cpython*
