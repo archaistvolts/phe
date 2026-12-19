@@ -660,8 +660,8 @@ test evaluateIds {
     try testing.expectEqual(.straight_flush, evaluateIds(.high5, &ids).category);
 }
 
-/// cards is a suit major, rank minor mask of card ids, usually [0,52) with suit
-/// ranks aligned to 16 bits.
+/// cards is a suit major, rank minor mask of card ids with
+/// suit ranks aligned to 16 bits.  see [Cards](Cards.zig)
 ///
 /// For Example: 0b11111 is a 5 card straight flush 23456 in clubs.
 pub fn evaluateCards(v: Variant, cards: u64) Rank {
@@ -1149,3 +1149,18 @@ const keepHighest = util.keepHighest;
 const keepHighest5 = util.keepHighest5;
 const combinations = @import("combinations.zig");
 const ComboIter = combinations.Iterator;
+
+// # Resources
+//
+// * https://github.com/zekyll/OMPEval
+// * https://github.com/HenryRLee/PokerHandEvaluator
+// * https://github.com/tangentforks/TwoPlusTwoHandEvaluator
+// * https://github.com/kennethshackleton/SKPokerEval
+// * https://jonathanhsiao.com/blog/evaluating-poker-hands-with-bit-math
+// * https://github.com/eljefeo/dead-horse-eval/
+// * https://github.com/kennethshackleton/SKPokerEval
+// * https://github.com/deflexor/omaha_eval
+// * https://github.com/pokerinfra/poker-eval
+//
+// https://github.com/MarioSieg/Bit-Twiddling-Hacks-Collection/blob/master/bithax.h
+//

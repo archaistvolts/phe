@@ -1,5 +1,5 @@
 const std = @import("std");
-const ev = @import("src/evaluator.zig");
+const ev = @import("src/root.zig");
 const BenchTarget = enum {
     /// HenryRLee/PokerHandEvaluator
     phe_c,
@@ -22,7 +22,7 @@ pub fn build(b: *std.Build) !void {
     const strip = b.option(bool, "strip", "strip debug symbols");
 
     const root_mod = b.addModule("poker_eval", .{
-        .root_source_file = b.path("src/evaluator.zig"),
+        .root_source_file = b.path("src/root.zig"),
         .target = target,
         .optimize = optimize,
         .imports = &.{.{ .name = "build-options", .module = options_mod }},
@@ -49,9 +49,9 @@ pub fn build(b: *std.Build) !void {
     phe_lib.root_module.addCSourceFile(.{ .file = phe_dep.path("cpp/src/tables_plo4.c") });
     phe_lib.root_module.addIncludePath(phe_dep.path("cpp/src"));
 
-    var tests = b.addTest(.{
+    const tests = b.addTest(.{
         .root_module = b.createModule(.{
-            .root_source_file = b.path("src/evaluator.zig"),
+            .root_source_file = b.path("src/root.zig"),
             .target = target,
             .optimize = optimize,
             .imports = &.{.{ .name = "build-options", .module = options_mod }},
@@ -122,6 +122,16 @@ pub fn build(b: *std.Build) !void {
     check.dependOn(&tests.step);
     check.dependOn(&bench.step);
     check.dependOn(&eval_exe.step);
+    check.dependOn(&c_lib.step);
+
+    const lib = b.addLibrary(.{ .root_module = root_mod, .name = "poker_eval" });
+    const docs = b.addInstallDirectory(.{
+        .source_dir = lib.getEmittedDocs(),
+        .install_dir = .{ .prefix = {} },
+        .install_subdir = "docs",
+    });
+    const docs_step = b.step("docs", "Generate documentation to zig-out/docs.");
+    docs_step.dependOn(&docs.step);
 
     // const wasm_lib = b.addExecutable(.{
     //     .name = "poker-evaluator",

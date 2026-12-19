@@ -94,6 +94,6 @@ const phe_c = struct {
 
 const std = @import("std");
 const mem = std.mem;
-const ev = @import("evaluator.zig");
+const ev = @import("root.zig");
 const options = @import("build-options");
 const combinations = @import("combinations.zig");

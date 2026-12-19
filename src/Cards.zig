@@ -254,6 +254,6 @@ pub fn fmtColor(cs: Cards) Fmt {
 
 const std = @import("std");
 const testing = std.testing;
-const ev = @import("evaluator.zig");
+const ev = @import("root.zig");
 const Io = std.Io;
 const assert = std.debug.assert;
