@@ -93,6 +93,29 @@ pub fn build(b: *std.Build) !void {
     const evalstep = b.step("eval", "Install eval");
     evalstep.dependOn(&b.addInstallArtifact(eval_exe, .{}).step);
 
+    const c_lib = b.addLibrary(.{
+        .name = "pokerev",
+        .linkage = .dynamic,
+        .root_module = b.createModule(.{
+            .target = target,
+            .optimize = optimize,
+            .root_source_file = b.path("src/c_api.zig"),
+            .imports = &.{.{ .name = "poker_eval", .module = root_mod }},
+        }),
+    });
+    const c_libstep = b.step("c-lib", "Install shared libpokerev");
+    c_libstep.dependOn(&b.addInstallArtifact(c_lib, .{}).step);
+
+    const c_lib_test = b.addExecutable(.{
+        .name = "pokerev_test",
+        .root_module = b.createModule(.{ .target = target, .optimize = optimize }),
+    });
+    c_lib_test.root_module.addCSourceFile(.{ .file = b.path("src/c_api_tests.c") });
+    c_lib_test.root_module.link_libc = true;
+    c_lib_test.root_module.linkLibrary(c_lib);
+    const c_lib_teststep = b.step("c-lib-test", "Run c lib tests");
+    c_lib_teststep.dependOn(&b.addRunArtifact(c_lib_test).step);
+
     const exe_check = b.addExecutable(.{ .name = "check", .root_module = root_mod });
     const check = b.step("check", "Check everything compiles");
     check.dependOn(&exe_check.step);
